@@ -3,7 +3,11 @@
 import { readFileSync } from "node:fs";
 
 const raw = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const events = Array.isArray(raw) ? raw : raw.traceEvents;
+const events = Array.isArray(raw) ? raw : raw.traceEvents ?? raw.trace?.traceEvents ?? Object.values(raw).find(Array.isArray);
+if (!Array.isArray(events)) {
+  console.log(`TRACE ${process.argv[2]}: no events (keys: ${Object.keys(raw).join(", ")})`);
+  process.exit(0);
+}
 const names = events.filter((e) => e.name === "thread_name" && e.args?.name === "CrRendererMain");
 const count = (t) => events.filter((e) => e.pid === t.pid && e.tid === t.tid && (e.name === "ParseHTML" || e.name === "EvaluateScript")).length;
 const main = names.sort((a, b) => count(b) - count(a))[0];

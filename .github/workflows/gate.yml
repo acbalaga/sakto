@@ -40,7 +40,7 @@ jobs:
             --only-categories=performance,accessibility,best-practices \
             --output=json --output=html --output-path=test-results/gate/lighthouse --save-assets \
             --chrome-flags="--headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader" --quiet
-          for t in test-results/gate/*trace.json; do [ -f "$t" ] && node scripts/trace-tasks.mjs "$t"; done
+          for t in test-results/gate/*trace.json; do echo "$t"; node scripts/trace-tasks.mjs "$t" || true; done
           npm run gate:lighthouse -- test-results/gate/lighthouse.report.json
       - name: Summary
         if: always()

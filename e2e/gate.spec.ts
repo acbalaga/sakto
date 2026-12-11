@@ -200,7 +200,19 @@ test("share text and link preview carry the Sakto name and image", async ({ page
     await expect(page.locator("#share")).toHaveText("Copied");
     shared = await page.evaluate(() => navigator.clipboard.readText());
   }
-  save(`${browserName}-share`, { meta, ogStatus: og.status(), ogType: og.headers()["content-type"], ogSize, shared });
+  // Home-screen icons: the apple-touch-icon and every manifest icon load at the size they claim.
+  const pngSize = (b: Buffer) => `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
+  const touchHref = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
+  const manifest = (await (await request.get("/manifest.webmanifest")).json()) as { icons: { src: string; sizes: string; purpose?: string }[] };
+  const icons = [{ src: touchHref ?? "", sizes: "180x180", purpose: "apple-touch-icon" }, ...manifest.icons.filter((i) => i.src.endsWith(".png"))];
+  const iconCheck = [];
+  for (const i of icons) {
+    const r = await request.get(i.src);
+    iconCheck.push({ ...i, status: r.status(), actual: r.status() === 200 ? pngSize(await r.body()) : null });
+  }
+  save(`${browserName}-share`, { meta, ogStatus: og.status(), ogType: og.headers()["content-type"], ogSize, shared, icons: iconCheck });
+  expect(iconCheck.some((i) => i.purpose === "maskable")).toBe(true);
+  for (const i of iconCheck) expect(i.actual, i.src).toBe(i.sizes);
   expect(meta.title).toBe("Sakto");
   expect(meta.ogTitle).toBe("Sakto");
   expect(meta.ogImage).toBe("https://sakto.acbalaga.dev/og.png");
