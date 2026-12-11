@@ -26,6 +26,6 @@ export function vendorLine(run: RunSummary): string {
   if (raw >= 2 && raw * 2 >= n) return "Some of those were still frozen.";
   if (run.bestStreak >= 5) return "There's a line now. Bring change.";
   if (run.kweks >= 3) return "The kwek-kwek crowd has noticed you.";
-  if (n === 0) return "Five on a stick. That's the whole job.";
+  if (n === 0) return "The job is five on a stick, boss.";
   return "Not bad. The oil's fresh again tomorrow.";
 }

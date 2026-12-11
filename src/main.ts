@@ -106,7 +106,8 @@ window.addEventListener("keydown", (e) => {
 
 $("mute").addEventListener("click", () => {
   sfx.muted = !sfx.muted;
-  $("mute").textContent = sfx.muted ? "🔇" : "🔊";
+  $("mute").classList.toggle("muted", sfx.muted);
+  $("mute").setAttribute("aria-pressed", String(sfx.muted));
   $("mute").setAttribute("aria-label", sfx.muted ? "Turn sound on" : "Mute sound");
 });
 

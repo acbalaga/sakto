@@ -56,6 +56,22 @@ The game is a static site served by a Worker with static assets. There is no ser
 
 Response headers (CSP and caching) live in `public/_headers`.
 
+## Before it goes public
+
+Checked on 2026-12-11 (security, design and copy review):
+
+- No server code, secrets, cookies, analytics or third-party requests. `npm audit` finds 0 known flaws. No source maps ship.
+- Headers in `public/_headers`: strict CSP, HSTS, no framing, no sniffing, no camera, mic or location.
+- Unknown paths return 404, not the game.
+- Share card image at `/og.png` (1200 x 630) for link previews.
+- Respects reduced-motion settings; pinch-zoom is no longer blocked by the page.
+
+Left for you after deploy:
+
+- Open https://sakto.acbalaga.dev on your phone and play one full run.
+- Paste the link in a chat to check the preview card shows.
+- Check the response headers once (for example with securityheaders.com).
+
 ## Fonts
 
 Both are under the SIL Open Font License 1.1, which allows use, bundling and changes, free of charge. The license files ship next to them in `public/fonts/`. They were cut down to Latin characters to keep them small; under the OFL a cut copy is a modified version, so it must stay under the OFL and the license files must stay with it.

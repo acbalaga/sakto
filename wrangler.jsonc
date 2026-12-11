@@ -4,8 +4,7 @@
   "name": "sakto",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "directory": "./dist"
   },
   // The workers.dev address and per-branch preview URLs stay on for testing.
   "workers_dev": true,
