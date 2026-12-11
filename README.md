@@ -15,7 +15,7 @@ A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook 
 - The oil heats up over the run: balls move faster and stay golden for less time.
 - The result gives you a vendor rank (Stick holder up to Barangay legend) and a line from the manong.
 - The cart is lit by a string of bulbs. From September 1 to January 6 (the ber months through Three Kings) they turn red, green and gold; the rest of the year they are plain warm white.
-- Everyone in the Philippines plays the same oil each day (Manila calendar day). The first run of the day is your score; later runs are practice.
+- Everyone in the Philippines plays the same oil each day (Manila calendar day). The first run of the day is your score; later runs are just for fun and leave that score alone.
 
 Share line example:
 

@@ -72,7 +72,7 @@ function showMenu(): void {
   const played = $("menu-played");
   if (done) {
     played.hidden = false;
-    played.textContent = `Today's score: ${done.score}. Another run is practice and keeps that score.`;
+    played.textContent = `Today's score: ${done.score}, locked in. Play again for fun; it won't change.`;
   }
 }
 showMenu();
@@ -233,7 +233,7 @@ function finish(): void {
   const daily = loadDaily() ?? run;
   $("hud").hidden = true;
   $("result").hidden = false;
-  $("result-title").textContent = official ? `Today's oil #${day}` : "Practice run";
+  $("result-title").textContent = official ? `Oil #${day} · this one counts` : `Oil #${day} · just for fun`;
   $("result-score").textContent = String(run.score);
   $("result-rank").textContent = rankFor(run.score);
   const who = document.createElement("span");
@@ -244,8 +244,10 @@ function finish(): void {
   const pct = run.pieces ? Math.round((100 * run.golden) / run.pieces) : 0;
   const kweks = run.kweks ? ` · ${run.kweks} kwek-kwek` : "";
   const kikiams = run.kikiams ? ` · ${run.kikiams} kikiam` : "";
-  $("result-stats").textContent = `${run.sticks.length} sticks · ${pct}% golden · best streak ${run.bestStreak}${kweks}${kikiams}`;
-  $("result-note").textContent = official ? "Same oil for everyone today. New oil at midnight, Manila time." : `Your score for today stays ${daily.score}.`;
+  $("result-stats").textContent = `${run.sticks.length} sticks sold · ${pct}% golden · best streak ${run.bestStreak}${kweks}${kikiams}`;
+  $("result-note").textContent = official
+    ? "Same oil for everyone today. Fresh oil at midnight, Manila time."
+    : `Off the record. Today's score stays ${daily.score}, and that's what Share sends.`;
   $("share-preview").textContent = shareText(day, daily);
   $("share").textContent = "Share";
 }
