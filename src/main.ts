@@ -4,7 +4,7 @@ import { dayNumber, isChristmasSeason, manilaDate } from "./daily";
 import { Renderer } from "./render";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
-import { countsTowardSpeed, nextScale, startScale } from "./quality";
+import { SpeedMeter, nextScale, startScale } from "./quality";
 import { rankFor, vendorLine } from "./rank";
 import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
@@ -116,7 +116,6 @@ document.addEventListener("visibilitychange", () => {
   sfx.sizzle(mode === "playing" && !document.hidden);
   resetSpeed();
 });
-window.addEventListener("focus", resetSpeed);
 
 $("mute").addEventListener("click", () => {
   sfx.muted = !sfx.muted;
@@ -269,12 +268,10 @@ $("share").addEventListener("click", async () => {
 // ---- loop ----
 let acc = 0;
 let last = performance.now();
-let frameMs = 16.7;
-let framesSinceCheck = 0;
+const speed = new SpeedMeter();
 /** Forget the frame-time average, so a pause or a share sheet doesn't count against the next run. */
 function resetSpeed(): void {
-  frameMs = 16.7;
-  framesSinceCheck = 0;
+  speed.reset();
 }
 function frame(nowMs: number): void {
   const now = nowMs / 1000;
@@ -283,11 +280,9 @@ function frame(nowMs: number): void {
   // device, small enough that a stall (tab switch, alert) doesn't jump the run.
   const dt = Math.min(0.25, raw / 1000);
   last = nowMs;
-  if (countsTowardSpeed(mode === "playing", document.hidden, raw)) {
-    frameMs += (raw - frameMs) * 0.1;
-    if (++framesSinceCheck >= 20) {
-      framesSinceCheck = 0;
-      const next = nextScale(scale, frameMs);
+  if (mode === "playing" && !document.hidden) {
+    if (speed.sample(raw)) {
+      const next = nextScale(scale, speed.avg);
       if (next !== scale) {
         scale = next;
         resize();
@@ -325,6 +320,6 @@ requestAnimationFrame(frame);
   remaining: game.remaining,
   score: game.score,
   stack: game.stack.length,
-  frameMs: Math.round(frameMs),
+  frameMs: Math.round(speed.avg),
   scale,
 });
