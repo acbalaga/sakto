@@ -198,7 +198,10 @@ function finish(): void {
   $("result-title").textContent = official ? `Today's oil #${day}` : "Practice run";
   $("result-score").textContent = String(run.score);
   $("result-rank").textContent = rankFor(run.score);
-  $("result-vendor").textContent = vendorLine(run);
+  const who = document.createElement("span");
+  who.className = "who";
+  who.textContent = "Manong: ";
+  $("result-vendor").replaceChildren(who, vendorLine(run));
   $("result-sticks").textContent = run.sticks.map((s) => STICK_EMOJI[s]).join("") || "Walang natuhog.";
   const pct = run.pieces ? Math.round((100 * run.golden) / run.pieces) : 0;
   const kweks = run.kweks ? ` · ${run.kweks} kwek-kwek` : "";
