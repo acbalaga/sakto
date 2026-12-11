@@ -86,6 +86,7 @@ function start(): void {
   $("hud").hidden = false;
   updateHud();
   sfx.sizzle(true);
+  $("popups").replaceChildren(); // a "−1s" from the last run must not float into this one
   popup("Go", STICK_X, 11, "go");
 }
 

@@ -19,6 +19,16 @@ const result = {
   failingAccessibilityAudits: Object.values(lhr.audits)
     .filter((a) => lhr.categories.accessibility.auditRefs.some((r) => r.id === a.id && r.weight > 0) && a.score !== null && a.score < 1)
     .map((a) => a.id),
+  fcpMs: Math.round(lhr.audits["first-contentful-paint"].numericValue),
+  tbtMs: Math.round(lhr.audits["total-blocking-time"].numericValue),
+  speedIndexMs: Math.round(lhr.audits["speed-index"].numericValue),
+  cls: lhr.audits["cumulative-layout-shift"].numericValue,
+  metricScores: Object.fromEntries(
+    lhr.categories.performance.auditRefs.filter((r) => r.weight > 0).map((r) => [r.id, lhr.audits[r.id].score]),
+  ),
+  mainThread: (lhr.audits["mainthread-work-breakdown"]?.details?.items ?? []).map((i) => [i.groupLabel ?? i.group, Math.round(i.duration)]),
+  bootup: (lhr.audits["bootup-time"]?.details?.items ?? []).slice(0, 5).map((i) => [i.url, Math.round(i.total), Math.round(i.scripting)]),
+  longTasks: (lhr.audits["long-tasks"]?.details?.items ?? []).slice(0, 8).map((i) => [i.url, Math.round(i.startTime), Math.round(i.duration)]),
   consoleErrors: lhr.audits["errors-in-console"]?.details?.items?.map((i) => i.description) ?? [],
 };
 writeFileSync(file.replace(/report\.json$/, "summary.json"), JSON.stringify(result, null, 2));

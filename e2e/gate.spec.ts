@@ -11,7 +11,12 @@ const SIZES = [
 ];
 const OUT = "test-results/gate";
 mkdirSync(OUT, { recursive: true });
-const save = (name: string, data: unknown) => writeFileSync(`${OUT}/${name}.json`, JSON.stringify(data, null, 2));
+const save = (name: string, data: unknown) => {
+  const text = JSON.stringify(data, null, 2);
+  writeFileSync(`${OUT}/${name}.json`, text);
+  // Artifacts can be hard to reach, so every result also lands in the job log.
+  console.log(`GATE ${name}\n${text}`);
+};
 
 type Peek = { mode: string; remaining: number; score: number; stack: number; frameMs: number; scale: number };
 const peek = (page: Page) => page.evaluate(() => (window as unknown as { __sakto: () => Peek }).__sakto());
@@ -66,40 +71,40 @@ async function screenCheck(page: Page, label: string, height: number) {
   };
 }
 
-test("three phone sizes: renders, no sideways scroll, 44 px targets, every control in the bottom 60%", async ({ page, browserName }) => {
-  const results = [];
-  for (const size of SIZES) {
+for (const size of SIZES) {
+  test(`${size.width}x${size.height}: renders, no sideways scroll, 44 px targets, every control in the bottom 60%`, async ({ page, browserName }) => {
+    test.setTimeout(150_000);
     await page.setViewportSize(size);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Sakto" })).toBeVisible();
     await expect(page.locator("#nogl")).toBeHidden();
     await page.waitForTimeout(500);
     const tag = `${browserName}-${size.width}x${size.height}`;
-    await page.screenshot({ path: `${OUT}/${tag}-menu.png` });
+    const shot = (name: string) => page.screenshot({ path: `${OUT}/${tag}-${name}.png`, timeout: 40_000 });
+    await shot("menu");
     const menu = await screenCheck(page, "menu", size.height);
 
     await page.getByRole("button", { name: "Start" }).click();
     await expect(page.locator("#hud")).toBeVisible();
     await page.waitForTimeout(800);
-    await page.screenshot({ path: `${OUT}/${tag}-play.png` });
+    await shot("play");
     const play = await screenCheck(page, "play", size.height);
 
     await endRun(page);
     await expect(page.locator("#result")).toBeVisible();
-    await page.screenshot({ path: `${OUT}/${tag}-result.png` });
+    await shot("result");
     const result = await screenCheck(page, "result", size.height);
-    results.push({ size, screens: [menu, play, result] });
-  }
-  save(`${browserName}-layout`, results);
-  for (const r of results)
+    const r = { size, screens: [menu, play, result] };
+    save(`${tag}-layout`, r);
     for (const s of r.screens) {
-      expect(s.horizontalScroll, `${r.size.width}x${r.size.height} ${s.screen}`).toBe(false);
+      expect(s.horizontalScroll, `${tag} ${s.screen}`).toBe(false);
       for (const c of s.controls) {
-        expect(c.bigEnough, `${r.size.width}x${r.size.height} ${s.screen} ${c.name} ${c.width}x${c.height}`).toBe(true);
-        expect(c.inThumbZone, `${r.size.width}x${r.size.height} ${s.screen} ${c.name} top ${c.top}`).toBe(true);
+        expect(c.bigEnough, `${tag} ${s.screen} ${c.name} ${c.width}x${c.height}`).toBe(true);
+        expect(c.inThumbZone, `${tag} ${s.screen} ${c.name} top ${c.top}`).toBe(true);
       }
     }
-});
+  });
+}
 
 test("first play in one tap, then a full 60 s run with no console errors or warnings", async ({ page, browserName }) => {
   test.setTimeout(240_000);
@@ -213,20 +218,41 @@ test("frame time during play with a 4x CPU throttle", async ({ page, browserName
   test.skip(browserName !== "chromium", "CPU throttling is a Chrome DevTools feature");
   test.setTimeout(120_000);
   // Time each animation frame's own work (simulation, HUD, WebGL commands) and the gap between frames.
+  // Time spent inside WebGL calls is counted apart: on the CI runner there is no GPU, so those calls wait on
+  // software rendering (SwiftShader), which a phone does on its GPU.
   await page.addInitScript(() => {
     const work: number[] = [];
+    const game: number[] = [];
     const gaps: number[] = [];
     let prev = 0;
+    let glMs = 0;
+    const proto = WebGL2RenderingContext.prototype as unknown as Record<string, unknown>;
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, name);
+      if (!d || typeof d.value !== "function" || name === "constructor") continue;
+      const fn = d.value as (...a: unknown[]) => unknown;
+      proto[name] = function (this: unknown, ...a: unknown[]) {
+        const t = performance.now();
+        try {
+          return fn.apply(this, a);
+        } finally {
+          glMs += performance.now() - t;
+        }
+      };
+    }
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (cb) =>
       raf((t) => {
         if (prev) gaps.push(t - prev);
         prev = t;
         const s = performance.now();
+        const g0 = glMs;
         cb(t);
-        work.push(performance.now() - s);
+        const w = performance.now() - s;
+        work.push(w);
+        game.push(w - (glMs - g0));
       });
-    (window as unknown as { __frames: () => unknown }).__frames = () => ({ work: work.splice(0), gaps: gaps.splice(0) });
+    (window as unknown as { __frames: () => unknown }).__frames = () => ({ work: work.splice(0), game: game.splice(0), gaps: gaps.splice(0) });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -240,7 +266,7 @@ test("frame time during play with a 4x CPU throttle", async ({ page, browserName
     await page.mouse.click(200, 520);
     await page.waitForTimeout(400);
   }
-  const f = (await page.evaluate(() => (window as unknown as { __frames: () => unknown }).__frames())) as { work: number[]; gaps: number[] };
+  const f = (await page.evaluate(() => (window as unknown as { __frames: () => unknown }).__frames())) as { work: number[]; game: number[]; gaps: number[] };
   const p = (xs: number[], q: number) => {
     const s = [...xs].sort((a, b) => a - b);
     return Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))]! * 10) / 10;
@@ -248,12 +274,14 @@ test("frame time during play with a 4x CPU throttle", async ({ page, browserName
   const report = {
     throttle: "4x CPU",
     frames: f.work.length,
-    mainThreadWorkMs: { p50: p(f.work, 0.5), p95: p(f.work, 0.95), max: p(f.work, 1) },
+    gameCodeMs: { p50: p(f.game, 0.5), p95: p(f.game, 0.95), max: p(f.game, 1) },
+    wholeFrameWorkMs: { p50: p(f.work, 0.5), p95: p(f.work, 0.95), max: p(f.work, 1) },
     frameGapMs: { p50: p(f.gaps, 0.5), p95: p(f.gaps, 0.95) },
     renderScale: (await peek(page)).scale,
-    note: "frameGapMs includes software WebGL (SwiftShader, no GPU on the CI runner), so it overstates a phone's real frame time",
+    note:
+      "gameCodeMs is each frame's work minus time inside WebGL calls. wholeFrameWorkMs and frameGapMs include software WebGL (SwiftShader, no GPU on the CI runner), so they say nothing about a phone's GPU.",
   };
   save("chromium-frames", report);
   expect(report.frames).toBeGreaterThan(20);
-  expect(report.mainThreadWorkMs.p95).toBeLessThan(20);
+  expect(report.gameCodeMs.p95).toBeLessThan(20);
 });
