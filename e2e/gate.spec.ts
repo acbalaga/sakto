@@ -287,3 +287,36 @@ test("frame time during play with a 4x CPU throttle", async ({ page, browserName
   expect(report.frames).toBeGreaterThan(20);
   expect(report.gameCodeMs.p95).toBeLessThan(20);
 });
+
+// Not a pass line: a trace of the first seconds of the menu, to see what holds up the page's main thread.
+// Lighthouse names most of that time "unattributable"; this lists what each long task was doing.
+test("load trace: main-thread long tasks on the menu", async ({ page, browser, browserName }) => {
+  test.skip(browserName !== "chromium", "Chrome tracing");
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 412, height: 823 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await browser.startTracing(page, {
+    categories: ["toplevel", "devtools.timeline", "disabled-by-default-devtools.timeline", "blink", "cc", "gpu", "viz", "v8", "loading"],
+  });
+  await page.goto("/");
+  await page.waitForTimeout(6_000);
+  const buf = await browser.stopTracing();
+  type Ev = { name: string; ph: string; ts: number; dur?: number; tid: number; pid: number; args?: { name?: string } };
+  const events = (JSON.parse(buf.toString()) as { traceEvents: Ev[] }).traceEvents;
+  const main = events.find((e) => e.name === "thread_name" && e.args?.name === "CrRendererMain" && events.some((x) => x.pid === e.pid && x.name === "ParseHTML"));
+  const onMain = events.filter((e) => main && e.pid === main.pid && e.tid === main.tid && e.ph === "X" && e.dur);
+  const t0 = Math.min(...onMain.map((e) => e.ts));
+  const tops = onMain.filter((e) => /^(ThreadControllerImpl::RunTask|RunTask)$/.test(e.name) && e.dur! > 30_000);
+  const report = tops.map((t) => {
+    const inner = onMain.filter((e) => e !== t && e.ts >= t.ts && e.ts + e.dur! <= t.ts + t.dur!);
+    const by = new Map<string, number>();
+    for (const e of inner) by.set(e.name, (by.get(e.name) ?? 0) + e.dur!);
+    return {
+      atMs: Math.round((t.ts - t0) / 1000),
+      ms: Math.round(t.dur! / 1000),
+      inside: [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, d]) => `${n} ${Math.round(d / 1000)}`),
+    };
+  });
+  save("chromium-load-trace", { throttle: "4x CPU", viewport: "412x823", longTasks: report });
+});
