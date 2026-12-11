@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1a0d06" />
+    <meta name="description" content="Tusok: a one-thumb street-food game. Spear five golden fishballs per stick before the oil gets too hot." />
+    <title>Tusok</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+  </head>
+  <body>
+    <canvas id="scene" aria-hidden="true"></canvas>
+
+    <div id="hud" class="hud" hidden>
+      <div class="hud-row">
+        <div class="clock"><span id="clock">60</span><small>s</small></div>
+        <div class="score"><span id="score">0</span><small id="streak"></small></div>
+        <button id="mute" class="icon-btn" type="button" aria-label="Mute sound">🔊</button>
+      </div>
+      <div class="pips" id="pips" aria-label="Pieces on the stick"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+
+    <div id="popups" class="popups" aria-live="polite"></div>
+
+    <section id="menu" class="panel">
+      <h1>Tusok</h1>
+      <p class="tag">One stick. Five fishballs. Sixty seconds.</p>
+      <p class="day" id="menu-day"></p>
+      <ul class="rules">
+        <li>Tap anywhere to stab straight down.</li>
+        <li>Only golden ones count. Raw or burnt breaks your streak.</li>
+        <li>A stab that hits nothing costs a second.</li>
+      </ul>
+      <p class="played" id="menu-played" hidden></p>
+      <button id="start" class="btn" type="button">Start</button>
+      <p class="foot">A fun build by <a href="https://acbalaga.dev">acbalaga.dev</a></p>
+    </section>
+
+    <section id="result" class="panel" hidden>
+      <p class="day" id="result-title">Tapos!</p>
+      <p class="big" id="result-score">0</p>
+      <p class="sticks" id="result-sticks"></p>
+      <p class="stats" id="result-stats"></p>
+      <p class="played" id="result-note"></p>
+      <div class="actions">
+        <button id="share" class="btn" type="button">Share</button>
+        <button id="again" class="btn ghost" type="button">Play again</button>
+      </div>
+      <pre class="share-preview" id="share-preview"></pre>
+    </section>
+
+    <section id="nogl" class="panel" hidden>
+      <h1>Tusok</h1>
+      <p>This browser cannot draw the game (WebGL 2 is off or missing). Try a recent Chrome, Safari or Firefox.</p>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

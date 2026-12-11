@@ -1,3 +1,59 @@
-# fishball
+# Tusok (working title)
 
-A one-thumb fishball game for fishball.acbalaga.dev (working title Tusok). The first playable build is on the `prototype` branch.
+A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook as they go: raw, then golden, then burnt. Tap to stab the stick straight down and spear five golden ones per stick. Sixty seconds, one oil per day, and a share line for the group chat.
+
+- **Live (once deployed):** https://fishball.acbalaga.dev
+- Part of [acbalaga.dev](https://acbalaga.dev), fun builds made with AI.
+
+## How it plays
+
+- Tap anywhere (or Space) to stab. The stick spears every ball in its column, shallowest first, up to five.
+- Five on the stick is served. All five golden pays 50 × your streak, and the streak grows. Any raw or burnt piece pays 10 per golden piece and resets the streak.
+- A stab that hits nothing costs a second.
+- The oil heats up over the run: balls move faster and stay golden for less time.
+- Everyone in the Philippines plays the same oil each day (Manila calendar day). The first run of the day is your score; later runs are practice.
+
+Share line example:
+
+```
+Tusok #12 · 340
+🍢🍢🔥🍢🍢⚪🍢
+Best streak ×3
+```
+
+🍢 clean stick, 🔥 had a burnt piece, ⚪ had a raw piece.
+
+## Develop
+
+Node 22.12 or later.
+
+```
+npm ci
+npm run dev        # Vite dev server on your network, open it on your phone
+npm test           # game logic: schedule, stabbing, scoring, daily seed, share line
+npm run typecheck
+npm run build      # static site in dist/
+npm run budget     # size budget
+npm run e2e        # one full run in a phone-sized Chromium
+```
+
+## Deploy on Cloudflare (Workers Builds)
+
+The game is a static site served by a Worker with static assets. There is no server code, no database and no secrets.
+
+1. In the Cloudflare dashboard, go to **Workers & Pages**, then **Create**, then **Import a repository**.
+2. Pick GitHub, authorize the Cloudflare app for `acbalaga/fishball` if asked, and select the repo.
+3. Build settings:
+   - Build command: `npm run build`
+   - Deploy command: `npx wrangler deploy`
+   - Root directory: `/`
+   - Production branch: `main`
+4. Save and deploy. The Worker name comes from `wrangler.jsonc` (`fishball`).
+5. The first deploy attaches `fishball.acbalaga.dev` as a custom domain (it is in `wrangler.jsonc` under `routes`). `acbalaga.dev` has to be a zone in the same Cloudflare account. To test on the `*.workers.dev` address first, delete the `routes` entry before the first deploy and add it back later.
+6. With `preview_urls` on, every branch pushed after that gets its own preview address, shown on the pull request's Cloudflare check.
+
+Response headers (CSP and caching) live in `public/_headers`.
+
+## Privacy
+
+No accounts, no cookies, no analytics, no network calls after load. Today's score is kept only in the player's own browser (localStorage). The share line holds the day number, score and stick emojis, nothing else.

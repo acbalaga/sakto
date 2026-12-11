@@ -1,0 +1,234 @@
+import "./style.css";
+import { Sfx } from "./audio";
+import { dayNumber, manilaDate } from "./daily";
+import { Renderer } from "./render";
+import { hashSeed } from "./rng";
+import { shareText } from "./share";
+import { Game, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+type Mode = "menu" | "playing" | "result";
+
+const today = manilaDate(new Date());
+const day = dayNumber(today);
+const dailySeed = hashSeed(`tusok:${today}`);
+const storeKey = `tusok:${today}`;
+
+function loadDaily(): RunSummary | null {
+  try {
+    const raw = localStorage.getItem(storeKey);
+    return raw ? (JSON.parse(raw) as RunSummary) : null;
+  } catch {
+    return null;
+  }
+}
+function saveDaily(run: RunSummary): void {
+  try {
+    localStorage.setItem(storeKey, JSON.stringify(run));
+  } catch {
+    /* private mode: the run still shows, it just is not remembered */
+  }
+}
+
+const canvas = $<HTMLCanvasElement>("scene");
+let renderer: Renderer;
+try {
+  renderer = new Renderer(canvas);
+} catch {
+  $("menu").hidden = true;
+  $("nogl").hidden = false;
+  throw new Error("WebGL2 unavailable");
+}
+
+const sfx = new Sfx();
+let mode: Mode = "menu";
+let game = new Game(hashSeed(`demo:${today}`));
+let official = false;
+let glow = 0;
+let ripple: [number, number, number] = [0, 0, -10];
+let lastRun: RunSummary | null = null;
+
+function resize(): void {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.resize(window.innerWidth, window.innerHeight, dpr);
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ---- menu ----
+$("menu-day").textContent = `Today's oil #${day}`;
+function showMenu(): void {
+  const done = loadDaily();
+  const played = $("menu-played");
+  if (done) {
+    played.hidden = false;
+    played.textContent = `Today's score: ${done.score}. Another run is practice and keeps that score.`;
+  }
+}
+showMenu();
+
+function start(): void {
+  sfx.unlock();
+  official = loadDaily() === null;
+  game = new Game(dailySeed);
+  mode = "playing";
+  $("menu").hidden = true;
+  $("result").hidden = true;
+  $("hud").hidden = false;
+  updateHud();
+  popup("Go", STICK_X, 11, "go");
+}
+
+$("start").addEventListener("click", start);
+$("again").addEventListener("click", start);
+
+// ---- input: the whole screen is the button ----
+function onTap(e: Event): void {
+  if (mode !== "playing") return;
+  if ((e.target as HTMLElement).closest("button, a")) return;
+  e.preventDefault();
+  sfx.unlock();
+  game.tap();
+}
+window.addEventListener("pointerdown", onTap, { passive: false });
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  if (mode === "playing" && (e.code === "Space" || e.code === "Enter")) {
+    e.preventDefault();
+    game.tap();
+  } else if (mode === "menu" && e.code === "Enter") {
+    start();
+  }
+});
+
+$("mute").addEventListener("click", () => {
+  sfx.muted = !sfx.muted;
+  $("mute").textContent = sfx.muted ? "🔇" : "🔊";
+  $("mute").setAttribute("aria-label", sfx.muted ? "Turn sound on" : "Mute sound");
+});
+
+// ---- HUD and popups ----
+function updateHud(): void {
+  $("clock").textContent = String(Math.ceil(game.remaining));
+  $("score").textContent = String(game.score);
+  $("streak").textContent = game.streak >= 1 ? ` ×${game.streak + 1} next` : "";
+  const pips = $("pips").children;
+  for (let i = 0; i < STICK_CAPACITY; i++) {
+    const pip = pips[i] as HTMLElement;
+    const piece = game.stack[i];
+    pip.className = piece ? (piece.k < 1 ? "raw" : piece.k < 2 ? "golden" : "burnt") : "";
+  }
+  $("clock").classList.toggle("low", game.remaining <= 10);
+}
+
+function popup(text: string, x: number, y: number, kind: string): void {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const pos = renderer.toCss(x, y, dpr);
+  const el = document.createElement("div");
+  el.className = `pop ${kind}`;
+  el.textContent = text;
+  el.style.left = `${pos.left}px`;
+  el.style.top = `${pos.top}px`;
+  $("popups").appendChild(el);
+  window.setTimeout(() => el.remove(), 900);
+}
+
+function handle(ev: GameEvent, now: number): void {
+  switch (ev.type) {
+    case "skewer":
+      ripple = [ev.x, ev.y, now];
+      sfx.pop(ev.doneness === "golden");
+      if (ev.doneness === "raw") popup("Hilaw", ev.x + 0.9, ev.y, "bad");
+      if (ev.doneness === "burnt") popup("Sunog", ev.x + 0.9, ev.y, "bad");
+      break;
+    case "whiff":
+      sfx.whiff();
+      popup("−1s", STICK_X + 1.1, 9.6, "bad");
+      break;
+    case "serve":
+      if (ev.result === "clean") {
+        glow = 1;
+        sfx.clean(ev.streak);
+        if ("vibrate" in navigator) navigator.vibrate(12);
+        popup(ev.streak >= 2 ? `Sakto ×${ev.streak}  +${ev.points}` : `Sakto  +${ev.points}`, STICK_X, 12.2, "good");
+      } else {
+        sfx.messy();
+        popup(`+${ev.points}`, STICK_X, 12.2, "meh");
+      }
+      break;
+    case "end":
+      sfx.end();
+      finish();
+      break;
+  }
+}
+
+// ---- result ----
+const STICK_EMOJI = { clean: "🍢", burnt: "🔥", raw: "⚪" } as const;
+
+function finish(): void {
+  mode = "result";
+  const run = game.summary();
+  lastRun = run;
+  if (official) saveDaily(run);
+  const daily = loadDaily() ?? run;
+  $("hud").hidden = true;
+  $("result").hidden = false;
+  $("result-title").textContent = official ? `Today's oil #${day}` : "Practice run";
+  $("result-score").textContent = String(run.score);
+  $("result-sticks").textContent = run.sticks.map((s) => STICK_EMOJI[s]).join("") || "Walang natuhog.";
+  const pct = run.pieces ? Math.round((100 * run.golden) / run.pieces) : 0;
+  $("result-stats").textContent = `${run.sticks.length} sticks · ${pct}% golden · best streak ${run.bestStreak}`;
+  $("result-note").textContent = official ? "Same oil for everyone today. New oil at midnight, Manila time." : `Your score for today stays ${daily.score}.`;
+  $("share-preview").textContent = shareText(day, daily);
+  $("share").textContent = "Share";
+}
+
+$("share").addEventListener("click", async () => {
+  const run = loadDaily() ?? lastRun;
+  if (!run) return;
+  const url = `${location.origin}${location.pathname}`;
+  const text = shareText(day, run, url);
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (err) {
+      if ((err as DOMException).name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    $("share").textContent = "Copied";
+  } catch {
+    $("share").textContent = "Copy the text below";
+  }
+});
+
+// ---- loop ----
+let acc = 0;
+let last = performance.now();
+function frame(nowMs: number): void {
+  const now = nowMs / 1000;
+  const dt = Math.min(0.1, (nowMs - last) / 1000);
+  last = nowMs;
+  if (!document.hidden) {
+    acc += dt;
+    while (acc >= STEP) {
+      acc -= STEP;
+      if (mode === "result") break;
+      const events = game.step();
+      if (mode === "playing") for (const ev of events) handle(ev, now);
+      else if (game.ended) game = new Game(hashSeed(`demo:${today}:${Math.floor(now)}`));
+    }
+    if (mode === "playing") updateHud();
+  }
+  glow = Math.max(0, glow - dt * 2.5);
+  renderer.draw(game, now, glow, ripple);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Test hook for the browser smoke test: read-only view of the run.
+(window as unknown as { __tusok: () => unknown }).__tusok = () => ({ mode, remaining: game.remaining, score: game.score, stack: game.stack.length });
