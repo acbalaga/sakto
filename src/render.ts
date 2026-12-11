@@ -3,7 +3,10 @@
  * the pan of oil with rising bubbles, every fishball as a lit sphere, the
  * bamboo stick and the steam. One draw call per frame, no textures, no libraries.
  */
-import { Game, OIL_BOTTOM, OIL_TOP, STICK_X, WORLD_H, WORLD_W, PIECE_GAP } from "./sim";
+import { Game, KIKIAM_ASPECT, OIL_BOTTOM, OIL_TOP, STICK_X, WORLD_H, WORLD_W, PIECE_GAP, type Kind } from "./sim";
+
+/** The kind rides in the integer part of each piece's seed: 0 fishball, 2 kwek-kwek, 4 kikiam. */
+const KIND_CODE: Record<Kind, number> = { fishball: 0, kwek: 2, kikiam: 4 };
 
 const MAX_BALLS = 24;
 const MAX_STACK = 5;
@@ -24,6 +27,8 @@ uniform float uHeat;
 uniform float uTip;
 uniform float uGlow;
 uniform vec3 uRipple;
+uniform float uSplash;
+uniform float uFestive;
 uniform vec4 uBalls[${MAX_BALLS}];
 uniform float uBallSeed[${MAX_BALLS}];
 uniform int uBallCount;
@@ -35,6 +40,7 @@ const float W = ${WORLD_W.toFixed(1)};
 const float OIL_TOP = ${OIL_TOP.toFixed(2)};
 const float OIL_BOTTOM = ${OIL_BOTTOM.toFixed(2)};
 const float STICK_X = ${STICK_X.toFixed(2)};
+const float KIKIAM_LEN = ${(KIKIAM_ASPECT - 1).toFixed(2)};
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -71,11 +77,28 @@ vec3 kwekColor(float k) {
   return mix(c, burnt, smoothstep(2.0, 2.4, k));
 }
 
-// A lit fishball (or kwek-kwek, flagged by seed >= 2). d is the offset from its centre, returns colour and coverage.
+// Kikiam: bean-curd wrapper, pale tan raw, deep reddish brown when done.
+vec3 kikiamColor(float k) {
+  vec3 raw = vec3(0.86, 0.66, 0.52);
+  vec3 gold = vec3(0.62, 0.25, 0.1);
+  vec3 burnt = vec3(0.12, 0.05, 0.03);
+  vec3 c = mix(raw, gold, smoothstep(0.7, 1.02, k));
+  c = mix(c, mix(gold, burnt, 0.4), smoothstep(1.72, 2.0, k));
+  return mix(c, burnt, smoothstep(2.0, 2.4, k));
+}
+
+// A lit piece. The seed's integer part says the kind (0 fishball, 2 kwek-kwek, 4 kikiam).
+// d is the offset from its centre, r its vertical radius; returns colour and coverage.
 vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
-  float kwek = step(1.5, seed);
+  float kind = floor(seed + 0.001);
+  float kwek = step(1.5, kind) * step(kind, 3.5);
+  float kik = step(3.5, kind);
   seed = fract(seed);
   d /= mix(vec2(1.0), vec2(0.9, 1.1), kwek);
+  // Kikiam is a capsule: measure from the nearest point on its middle segment, with a slight bend.
+  float halfLen = kik * r * KIKIAM_LEN;
+  d.y -= kik * 0.12 * r * (1.0 - pow(clamp(d.x / max(halfLen, 0.001), -1.0, 1.0), 2.0));
+  d.x -= clamp(d.x, -halfLen, halfLen);
   float dist = length(d);
   float cover = 1.0 - smoothstep(r - px, r + px, dist);
   if (cover <= 0.0) return vec4(0.0);
@@ -84,8 +107,11 @@ vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
   vec3 n = normalize(vec3(q, z));
   // Fried, bumpy skin.
   float bump = noise(q * 7.0 + seed * 31.0) - 0.5;
+  // Kikiam wrapper: fine wrinkles running across it.
+  bump = mix(bump, (noise(vec2(q.x * 3.0 + seed * 17.0, q.y * 16.0)) - 0.5) * 1.3, kik);
   n = normalize(n + vec3(bump * 0.35, bump * 0.25, 0.0));
-  vec3 base = mix(doneColor(k), kwekColor(k), kwek) * (0.9 + 0.2 * noise(q * 3.0 + seed * 11.0));
+  vec3 base = mix(mix(doneColor(k), kwekColor(k), kwek), kikiamColor(k), kik);
+  base *= 0.9 + 0.2 * noise(q * 3.0 + seed * 11.0);
   vec3 L = normalize(vec3(-0.45, 0.75, 0.55));
   float diff = max(dot(n, L), 0.0);
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
@@ -105,10 +131,36 @@ void main() {
   float sy = surfaceY(p.x);
   bool inOil = p.y < sy && p.y > OIL_BOTTOM;
 
-  // Night street-cart backdrop: warm bulb up top, dark steel below.
-  vec3 col = mix(vec3(0.05, 0.035, 0.03), vec3(0.16, 0.08, 0.04), smoothstep(${WORLD_H.toFixed(1)}, OIL_TOP, p.y));
-  float bulb = exp(-length((p - vec2(W * 0.5, 15.2)) * vec2(0.22, 0.35)) * 1.6);
-  col += vec3(1.0, 0.62, 0.28) * bulb * 0.55;
+  // Night street behind the cart: dark violet sky, warm near the pan.
+  vec3 col = mix(vec3(0.16, 0.08, 0.04), vec3(0.035, 0.03, 0.07), smoothstep(OIL_TOP + 0.6, ${WORLD_H.toFixed(1)}, p.y));
+  // Out-of-focus street lights far behind: one soft disc per cell, a few colours, slow twinkle.
+  if (p.y > OIL_TOP + 1.2 && p.y < 13.0) {
+    vec2 g = p * vec2(1.1, 1.3);
+    vec2 cell = floor(g);
+    float h = hash(cell + 17.0);
+    if (h < 0.5) {
+      vec2 c = cell + 0.5 + 0.3 * (vec2(hash(cell + 3.0), hash(cell + 8.0)) - 0.5);
+      float rad = 0.16 + 0.16 * hash(cell + 5.0);
+      float disc = 1.0 - smoothstep(rad * 0.7, rad, length(g - c));
+      vec3 tint = h < 0.2 ? vec3(1.0, 0.62, 0.3) : h < 0.33 ? vec3(0.45, 0.8, 0.85) : h < 0.42 ? vec3(1.0, 0.45, 0.55) : vec3(1.0, 0.86, 0.6);
+      float tw = 0.7 + 0.3 * sin(uTime * (0.6 + h * 2.0) + h * 40.0);
+      float fade = smoothstep(OIL_TOP + 1.2, OIL_TOP + 3.0, p.y) * (1.0 - smoothstep(12.0, 13.0, p.y));
+      col += tint * disc * tw * fade * 0.16;
+    }
+  }
+  // String of bulbs sagging across the cart: Christmas colours in season, plain warm white otherwise.
+  float wy = 13.55 - 0.5 * (1.0 - pow((p.x - W * 0.5) / 5.2, 2.0));
+  col = mix(col, vec3(0.02), (1.0 - smoothstep(0.0, px * 1.5, abs(p.y - wy))) * 0.9);
+  for (int i = 0; i < 7; i++) {
+    float bx = 0.75 + float(i) * 1.25;
+    float by = 13.55 - 0.5 * (1.0 - pow((bx - W * 0.5) / 5.2, 2.0)) - 0.2;
+    vec3 warm = vec3(1.0, 0.78, 0.42);
+    vec3 bc = mix(warm, i % 3 == 0 ? warm : i % 3 == 1 ? vec3(1.0, 0.32, 0.22) : vec3(0.42, 0.95, 0.5), uFestive);
+    float flick = i == 4 ? 0.65 + 0.35 * step(0.15, fract(sin(floor(uTime * 7.0)) * 91.7)) : 1.0;
+    float bd = length((p - vec2(bx, by)) * vec2(1.0, 0.8));
+    col += bc * (exp(-bd * 9.0) * 1.6 + exp(-bd * 1.8) * 0.12) * flick;
+  }
+  // Back splash of the cart: steel panels just above the oil.
   col += vec3(0.02) * step(0.5, fract(p.y * 0.9)) * step(p.y, sy + 2.2) * step(sy + 0.4, p.y);
 
   // Steam above the oil, thicker as it boils.
@@ -160,6 +212,21 @@ void main() {
   // Surface highlight.
   float sl = 1.0 - smoothstep(0.0, 0.06, abs(p.y - sy));
   col += vec3(1.0, 0.78, 0.4) * sl * 0.5;
+
+  // Oil splash where the stick breaks the surface: a few hot droplets on short arcs.
+  float sa = uTime - uSplash;
+  if (sa > 0.0 && sa < 0.5) {
+    for (int i = 0; i < 8; i++) {
+      float fi = float(i);
+      float side = mod(fi, 2.0) * 2.0 - 1.0;
+      float vx = side * (0.6 + 0.35 * fract(fi * 0.618 + 0.2) * 3.0);
+      float vy = 3.2 + 1.6 * fract(fi * 0.381 + 0.5);
+      vec2 dp = vec2(STICK_X + 0.1 * side + vx * sa, OIL_TOP + vy * sa - 9.0 * sa * sa);
+      float dr = (0.07 - 0.03 * fract(fi * 0.73)) * (1.0 - sa * 1.4);
+      float drop = 1.0 - smoothstep(dr - px, dr + px, length(p - dp));
+      col = mix(col, vec3(1.0, 0.78, 0.38), drop * (1.0 - sa * 2.0) * step(OIL_TOP - 0.05, dp.y));
+    }
+  }
 
   // Fishballs in the oil, seen through a slight heat wobble.
   vec2 wob = vec2(0.03 * sin(p.y * 7.0 + uTime * 3.0), 0.02 * sin(p.x * 5.0 + uTime * 2.0));
@@ -231,6 +298,8 @@ export class Renderer {
   private stack = new Float32Array(MAX_STACK * 4);
   private stackSeeds = new Float32Array(MAX_STACK);
   lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
+  /** Christmas colours on the cart's bulbs. */
+  festive = false;
 
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
@@ -244,7 +313,7 @@ export class Renderer {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     for (const name of [
-      "uOrigin", "uScale", "uTime", "uHeat", "uTip", "uGlow", "uRipple",
+      "uOrigin", "uScale", "uTime", "uHeat", "uTip", "uGlow", "uRipple", "uSplash", "uFestive",
       "uBalls", "uBallSeed", "uBallCount", "uStack", "uStackSeed", "uStackCount",
     ]) {
       this.u[name] = gl.getUniformLocation(this.prog, name);
@@ -282,13 +351,13 @@ export class Renderer {
     return { left: (l.originX + x * l.scale) / dpr, top: (l.height - (l.originY + y * l.scale)) / dpr };
   }
 
-  draw(game: Game, time: number, glow: number, ripple: [number, number, number]): void {
+  draw(game: Game, time: number, glow: number, ripple: [number, number, number], splash: number): void {
     const gl = this.gl;
     const n = Math.min(MAX_BALLS, game.balls.length);
     for (let i = 0; i < n; i++) {
       const b = game.balls[i]!;
       this.balls.set([b.x, b.y, b.r, b.k], i * 4);
-      this.seeds[i] = ((b.id * 0.6180339) % 1) + (b.kind === "kwek" ? 2 : 0);
+      this.seeds[i] = ((b.id * 0.6180339) % 1) + KIND_CODE[b.kind];
     }
     const m = Math.min(MAX_STACK, game.stack.length);
     // Last speared sits lowest, just above the tip. A bigger piece pushes the ones above it up.
@@ -299,7 +368,7 @@ export class Renderer {
       if (i < m - 1 && below) y += Math.max(PIECE_GAP, (piece.r + below.r) * 0.95);
       else if (piece.kind === "kwek") y += piece.r - 0.55;
       this.stack.set([STICK_X, y, piece.r, piece.k], i * 4);
-      this.stackSeeds[i] = ((i * 1.7 + 0.3) % 1) + (piece.kind === "kwek" ? 2 : 0);
+      this.stackSeeds[i] = ((i * 1.7 + 0.3) % 1) + KIND_CODE[piece.kind];
     }
     gl.uniform2f(this.u.uOrigin!, this.lay.originX, this.lay.originY);
     gl.uniform1f(this.u.uScale!, this.lay.scale);
@@ -308,6 +377,8 @@ export class Renderer {
     gl.uniform1f(this.u.uTip!, game.tip);
     gl.uniform1f(this.u.uGlow!, glow);
     gl.uniform3f(this.u.uRipple!, ripple[0], ripple[1], ripple[2]);
+    gl.uniform1f(this.u.uSplash!, splash);
+    gl.uniform1f(this.u.uFestive!, this.festive ? 1 : 0);
     gl.uniform4fv(this.u.uBalls!, this.balls);
     gl.uniform1fv(this.u.uBallSeed!, this.seeds);
     gl.uniform1i(this.u.uBallCount!, n);

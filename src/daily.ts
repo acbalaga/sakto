@@ -9,6 +9,16 @@ export function manilaDate(now: Date): string {
   return new Date(now.getTime() + MANILA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * The Filipino Christmas season: the "ber" months through Three Kings (Sept 1 to Jan 6).
+ * The cart's bulbs go red and green only in this window; the rest of the year they are plain warm white.
+ */
+export function isChristmasSeason(date: string): boolean {
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  return month >= 9 || (month === 1 && day <= 6);
+}
+
 export function dayNumber(date: string): number {
   const a = Date.parse(`${EPOCH_DAY}T00:00:00Z`);
   const b = Date.parse(`${date}T00:00:00Z`);
