@@ -1,4 +1,4 @@
-# CLAUDE.md — fishball (working title Tusok)
+# CLAUDE.md — fishball (game name: Sakto)
 
 A one-thumb portrait browser game for fishball.acbalaga.dev. Static site, deployed by Cloudflare Workers Builds from `main`.
 

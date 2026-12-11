@@ -1,4 +1,4 @@
-# Tusok (working title)
+# Sakto
 
 A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook as they go: raw, then golden, then burnt. Tap to stab the stick straight down and spear five golden ones per stick. Sixty seconds, one oil per day, and a share line for the group chat.
 
@@ -16,7 +16,7 @@ A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook 
 Share line example:
 
 ```
-Tusok #12 · 340
+Sakto #12 · 340
 🍢🍢🔥🍢🍢⚪🍢
 Best streak ×3
 ```

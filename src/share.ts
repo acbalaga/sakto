@@ -1,6 +1,6 @@
 import type { RunSummary, StickResult } from "./sim";
 
-export const GAME_NAME = "Tusok";
+export const GAME_NAME = "Sakto";
 
 const STICK_EMOJI: Record<StickResult, string> = {
   clean: "🍢",
@@ -11,7 +11,7 @@ const STICK_EMOJI: Record<StickResult, string> = {
 /**
  * The text people paste into a group chat. No names, no link tracking, nothing personal.
  * Example:
- *   Tusok #12 · 340
+ *   Sakto #12 · 340
  *   🍢🍢🔥🍢🍢⚪🍢
  *   Best streak ×3
  */

@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 type Peek = { mode: string; remaining: number; score: number; stack: number };
-const peek = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __tusok: () => Peek }).__tusok());
+const peek = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __sakto: () => Peek }).__sakto());
 
 test("plays a run at phone width and shows a share line", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Tusok" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sakto" })).toBeVisible();
   await page.screenshot({ path: "test-results/menu.png" });
 
   await page.getByRole("button", { name: "Start" }).click();
@@ -24,6 +24,6 @@ test("plays a run at phone width and shows a share line", async ({ page }) => {
 
   await expect(page.locator("#result")).toBeVisible({ timeout: 75_000 });
   await page.screenshot({ path: "test-results/result.png" });
-  await expect(page.locator("#share-preview")).toContainText("Tusok #");
+  await expect(page.locator("#share-preview")).toContainText("Sakto #");
   expect(errors).toEqual([]);
 });

@@ -13,8 +13,8 @@ type Mode = "menu" | "playing" | "result";
 
 const today = manilaDate(new Date());
 const day = dayNumber(today);
-const dailySeed = hashSeed(`tusok:${today}`);
-const storeKey = `tusok:${today}`;
+const dailySeed = hashSeed(`sakto:${today}`);
+const storeKey = `sakto:${today}`;
 
 function loadDaily(): RunSummary | null {
   try {
@@ -245,4 +245,4 @@ function frame(nowMs: number): void {
 requestAnimationFrame(frame);
 
 // Test hook for the browser smoke test: read-only view of the run.
-(window as unknown as { __tusok: () => unknown }).__tusok = () => ({ mode, remaining: game.remaining, score: game.score, stack: game.stack.length });
+(window as unknown as { __sakto: () => unknown }).__sakto = () => ({ mode, remaining: game.remaining, score: game.score, stack: game.stack.length });

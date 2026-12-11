@@ -176,6 +176,6 @@ describe("daily and share", () => {
 
   it("writes one emoji per stick and no personal data", () => {
     const text = shareText(12, { score: 340, sticks: ["clean", "clean", "burnt", "raw"], bestStreak: 2, golden: 14, pieces: 20 });
-    expect(text).toBe("Tusok #12 · 340\n🍢🍢🔥⚪\nBest streak ×2");
+    expect(text).toBe("Sakto #12 · 340\n🍢🍢🔥⚪\nBest streak ×2");
   });
 });
