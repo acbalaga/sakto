@@ -1,7 +1,7 @@
 {
   // Static-assets-only Worker: no script, Cloudflare serves the built game from dist/.
   // Workers Builds runs `npm run build`, then `npx wrangler deploy`.
-  "name": "fishball",
+  "name": "sakto",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
@@ -12,6 +12,6 @@
   "preview_urls": true,
   // The live address. On the first deploy Cloudflare attaches this subdomain of acbalaga.dev,
   // which must already be a zone in the same Cloudflare account.
-  "routes": [{ "pattern": "fishball.acbalaga.dev", "custom_domain": true }],
+  "routes": [{ "pattern": "sakto.acbalaga.dev", "custom_domain": true }],
   "observability": { "enabled": false }
 }

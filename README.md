@@ -2,7 +2,7 @@
 
 A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook as they go: raw, then golden, then burnt. Tap to stab the stick straight down and spear five golden ones per stick. Sixty seconds, one oil per day, and a share line for the group chat.
 
-- **Live (once deployed):** https://fishball.acbalaga.dev
+- **Live (once deployed):** https://sakto.acbalaga.dev
 - Part of [acbalaga.dev](https://acbalaga.dev), fun builds made with AI.
 
 ## How it plays
@@ -48,8 +48,8 @@ The game is a static site served by a Worker with static assets. There is no ser
    - Deploy command: `npx wrangler deploy`
    - Root directory: `/`
    - Production branch: `main`
-4. Save and deploy. The Worker name comes from `wrangler.jsonc` (`fishball`).
-5. The first deploy attaches `fishball.acbalaga.dev` as a custom domain (it is in `wrangler.jsonc` under `routes`). `acbalaga.dev` has to be a zone in the same Cloudflare account. To test on the `*.workers.dev` address first, delete the `routes` entry before the first deploy and add it back later.
+4. Save and deploy. The Worker name comes from `wrangler.jsonc` (`sakto`).
+5. The first deploy attaches `sakto.acbalaga.dev` as a custom domain (it is in `wrangler.jsonc` under `routes`). `acbalaga.dev` has to be a zone in the same Cloudflare account. To test on the `*.workers.dev` address first, delete the `routes` entry before the first deploy and add it back later.
 6. With `preview_urls` on, every branch pushed after that gets its own preview address, shown on the pull request's Cloudflare check.
 
 Response headers (CSP and caching) live in `public/_headers`.

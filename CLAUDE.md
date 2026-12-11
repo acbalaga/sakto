@@ -1,6 +1,6 @@
-# CLAUDE.md — fishball (game name: Sakto)
+# CLAUDE.md — Sakto (repo: acbalaga/fishball)
 
-A one-thumb portrait browser game for fishball.acbalaga.dev. Static site, deployed by Cloudflare Workers Builds from `main`.
+A one-thumb portrait browser game for sakto.acbalaga.dev. Static site, deployed by Cloudflare Workers Builds from `main`.
 
 ## Layout
 
