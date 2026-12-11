@@ -5,6 +5,9 @@ import { FRAME_FLOATS, layout, packFrame, toCss, type Layout } from "./frame";
 import type { Game } from "./sim";
 import type { FromWorker, ToWorker } from "./render.worker";
 
+/** How long after load the scene starts if nobody has touched the page yet. */
+const START_DELAY_MS = 2500;
+
 type Scene = { resize(lay: Layout): void; draw(f: Float32Array): void; software: boolean };
 
 export class View {
@@ -31,6 +34,25 @@ export class View {
   private lastFrame = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
+    // Starting WebGL is the heaviest thing the page does. Hold it until the player first
+    // touches the page, or a moment after load, so the menu is ready to tap straight away.
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
+      removeEventListener("pointerdown", go, true);
+      removeEventListener("keydown", go, true);
+      this.start();
+    };
+    addEventListener("pointerdown", go, true);
+    addEventListener("keydown", go, true);
+    const later = () => setTimeout(go, START_DELAY_MS);
+    if (document.readyState === "complete") later();
+    else addEventListener("load", later, { once: true });
+  }
+
+  private start(): void {
+    const canvas = this.canvas;
     if (typeof canvas.transferControlToOffscreen === "function" && typeof Worker === "function") {
       try {
         const w = new Worker(new URL("./render.worker.ts", import.meta.url), { type: "module" });
@@ -38,10 +60,8 @@ export class View {
         w.onmessage = (e: MessageEvent<FromWorker>) => this.fromWorker(e.data);
         w.onerror = () => this.toPage();
         this.worker = w;
-        // Compile the shader after the page has loaded, so it doesn't compete with the first paint.
-        const init = () => this.worker?.postMessage({ type: "init", canvas: off } satisfies ToWorker, [off]);
-        if (document.readyState === "complete") init();
-        else window.addEventListener("load", init, { once: true });
+        this.send({ type: "init", canvas: off }, [off]);
+        this.send({ type: "resize", lay: this.lay });
         return;
       } catch {
         this.worker = null;

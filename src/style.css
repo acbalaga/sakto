@@ -26,7 +26,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #120804;
+  background: #120804 radial-gradient(130% 55% at 50% 100%, #4a2209 0%, #1e0d05 55%, #120804 100%);
   color: var(--ink);
   touch-action: none;
   -webkit-user-select: none;
