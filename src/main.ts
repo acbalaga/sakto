@@ -4,6 +4,7 @@ import { dayNumber, manilaDate } from "./daily";
 import { Renderer } from "./render";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
+import { nextScale, startScale } from "./quality";
 import { Game, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -49,9 +50,9 @@ let glow = 0;
 let ripple: [number, number, number] = [0, 0, -10];
 let lastRun: RunSummary | null = null;
 
+let scale = startScale(window.devicePixelRatio);
 function resize(): void {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.resize(window.innerWidth, window.innerHeight, dpr);
+  renderer.resize(window.innerWidth, window.innerHeight, scale);
 }
 window.addEventListener("resize", resize);
 resize();
@@ -123,8 +124,7 @@ function updateHud(): void {
 }
 
 function popup(text: string, x: number, y: number, kind: string): void {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const pos = renderer.toCss(x, y, dpr);
+  const pos = renderer.toCss(x, y, scale);
   const el = document.createElement("div");
   el.className = `pop ${kind}`;
   el.textContent = text;
@@ -209,10 +209,24 @@ $("share").addEventListener("click", async () => {
 // ---- loop ----
 let acc = 0;
 let last = performance.now();
+let frameMs = 16.7;
+let framesSinceCheck = 0;
 function frame(nowMs: number): void {
   const now = nowMs / 1000;
-  const dt = Math.min(0.1, (nowMs - last) / 1000);
+  const raw = nowMs - last;
+  const dt = Math.min(0.1, raw / 1000);
   last = nowMs;
+  if (!document.hidden && raw < 1000) {
+    frameMs += (raw - frameMs) * 0.1;
+    if (++framesSinceCheck >= 20) {
+      framesSinceCheck = 0;
+      const next = nextScale(scale, frameMs);
+      if (next !== scale) {
+        scale = next;
+        resize();
+      }
+    }
+  }
   if (!document.hidden) {
     acc += dt;
     while (acc >= STEP) {
