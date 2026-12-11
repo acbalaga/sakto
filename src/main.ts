@@ -1,7 +1,7 @@
 import "./style.css";
 import { Sfx } from "./audio";
 import { dayNumber, isChristmasSeason, manilaDate } from "./daily";
-import { Renderer } from "./render";
+import { View } from "./view";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
 import { SpeedMeter, nextScale, startScale } from "./quality";
@@ -33,16 +33,15 @@ function saveDaily(run: RunSummary): void {
   }
 }
 
-const canvas = $<HTMLCanvasElement>("scene");
-let renderer: Renderer;
-try {
-  renderer = new Renderer(canvas);
-} catch {
+const renderer = new View($<HTMLCanvasElement>("scene"));
+let dead = false;
+renderer.onFail = () => {
+  dead = true;
   $("menu").hidden = true;
+  $("hud").hidden = true;
+  $("result").hidden = true;
   $("nogl").hidden = false;
-  throw new Error("WebGL2 unavailable");
-}
-
+};
 renderer.festive = isChristmasSeason(today);
 
 const sfx = new Sfx();
@@ -173,6 +172,7 @@ function hitstop(now: number, seconds: number): void {
 
 function kick(): void {
   if (calm.matches) return;
+  const canvas = $("scene"); // looked up each time: the page may have swapped in a fresh canvas
   canvas.classList.remove("kick");
   void canvas.offsetWidth;
   canvas.classList.add("kick");
@@ -274,22 +274,25 @@ const speed = new SpeedMeter();
 function resetSpeed(): void {
   speed.reset();
 }
+// The frame-time average follows frames that actually reach the screen, which is what a slow GPU slows down.
+renderer.onFrame = (gap) => {
+  if (mode !== "playing" || document.hidden) return;
+  if (speed.sample(gap)) {
+    const next = nextScale(scale, speed.avg);
+    if (next !== scale) {
+      scale = next;
+      resize();
+    }
+  }
+};
 function frame(nowMs: number): void {
+  if (dead) return;
   const now = nowMs / 1000;
   const raw = nowMs - last;
   // Catch up at most 0.25 s per frame: enough to keep real time on a slow
   // device, small enough that a stall (tab switch, alert) doesn't jump the run.
   const dt = Math.min(0.25, raw / 1000);
   last = nowMs;
-  if (mode === "playing" && !document.hidden) {
-    if (speed.sample(raw)) {
-      const next = nextScale(scale, speed.avg);
-      if (next !== scale) {
-        scale = next;
-        resize();
-      }
-    }
-  }
   if (!document.hidden && now >= freezeUntil) {
     acc += dt;
     while (acc >= STEP && now >= freezeUntil) {
@@ -323,6 +326,7 @@ requestAnimationFrame(frame);
   stack: game.stack.length,
   frameMs: Math.round(speed.avg),
   scale,
+  drawsIn: renderer.where,
 });
 // Test hook for the gate's restart test: ends the run through the normal end path, as if time ran out.
 (window as unknown as { __saktoEndRun: () => void }).__saktoEndRun = () => {

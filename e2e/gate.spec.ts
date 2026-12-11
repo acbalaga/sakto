@@ -18,7 +18,7 @@ const save = (name: string, data: unknown) => {
   console.log(`GATE ${name}\n${text}`);
 };
 
-type Peek = { mode: string; remaining: number; score: number; stack: number; frameMs: number; scale: number };
+type Peek = { mode: string; remaining: number; score: number; stack: number; frameMs: number; scale: number; drawsIn: string };
 const peek = (page: Page) => page.evaluate(() => (window as unknown as { __sakto: () => Peek }).__sakto());
 const endRun = (page: Page) => page.evaluate(() => (window as unknown as { __saktoEndRun: () => void }).__saktoEndRun());
 
@@ -127,7 +127,7 @@ test("first play in one tap, then a full 60 s run with no console errors or warn
   await expect(page.locator("#result")).toBeVisible({ timeout: 1_000 });
   await expect(page.locator("#share-preview")).toContainText("Sakto #");
   await page.screenshot({ path: `${OUT}/${browserName}-full-run-result.png` });
-  save(`${browserName}-console`, { tapsToStart: 1, firstTapToPlayMs, taps, wallSeconds: Math.round((Date.now() - started) / 1000), logs });
+  save(`${browserName}-console`, { tapsToStart: 1, firstTapToPlayMs, drawsIn: (await peek(page)).drawsIn, taps, wallSeconds: Math.round((Date.now() - started) / 1000), logs });
   expect(logs).toEqual([]);
 });
 
@@ -278,8 +278,10 @@ test("frame time during play with a 4x CPU throttle", async ({ page, browserName
     wholeFrameWorkMs: { p50: p(f.work, 0.5), p95: p(f.work, 0.95), max: p(f.work, 1) },
     frameGapMs: { p50: p(f.gaps, 0.5), p95: p(f.gaps, 0.95) },
     renderScale: (await peek(page)).scale,
+    drawsIn: (await peek(page)).drawsIn,
+    drawnFrameAvgMs: (await peek(page)).frameMs,
     note:
-      "gameCodeMs is each frame's work minus time inside WebGL calls. wholeFrameWorkMs and frameGapMs include software WebGL (SwiftShader, no GPU on the CI runner), so they say nothing about a phone's GPU.",
+      "gameCodeMs is each page frame's work minus time inside WebGL calls on the page (none when the scene draws in the worker). drawnFrameAvgMs is the average gap between frames the scene finished, which on the CI runner is software WebGL (SwiftShader, no GPU) and says nothing about a phone's GPU.",
   };
   save("chromium-frames", report);
   expect(report.frames).toBeGreaterThan(20);
