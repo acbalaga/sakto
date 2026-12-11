@@ -1,0 +1,11 @@
+{
+  "name": "Sakto",
+  "short_name": "Sakto",
+  "description": "A one-thumb street-food game.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120804",
+  "theme_color": "#1a0d06",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
