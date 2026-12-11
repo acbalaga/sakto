@@ -95,7 +95,8 @@ export function makeSchedule(seed: number): Spawn[] {
     }
     const dir = laneDir[lane] ?? 1;
     const kind: Kind = t >= KWEK_FROM && rng() < KWEK_CHANCE ? "kwek" : "fishball";
-    const r = kind === "kwek" ? range(rng, 0.6, 0.66) : range(rng, 0.5, 0.6);
+    // Kwek-kwek are drawn about a third bigger than a fishball so they stand out in the oil.
+    const r = kind === "kwek" ? range(rng, 0.8, 0.86) : range(rng, 0.5, 0.6);
     // Seconds a ball stays golden: generous early, tight once the oil boils.
     const goldenSeconds = lerp(1.7, 0.8, heat);
     const rate = 1 / goldenSeconds;

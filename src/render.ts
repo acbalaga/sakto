@@ -291,10 +291,13 @@ export class Renderer {
       this.seeds[i] = ((b.id * 0.6180339) % 1) + (b.kind === "kwek" ? 2 : 0);
     }
     const m = Math.min(MAX_STACK, game.stack.length);
-    for (let i = 0; i < m; i++) {
+    // Last speared sits lowest, just above the tip. A bigger piece pushes the ones above it up.
+    let y = game.tip + 0.55;
+    for (let i = m - 1; i >= 0; i--) {
       const piece = game.stack[i]!;
-      // Last speared sits lowest, just above the tip.
-      const y = game.tip + 0.55 + (m - 1 - i) * PIECE_GAP;
+      const below = game.stack[i + 1];
+      if (i < m - 1 && below) y += Math.max(PIECE_GAP, (piece.r + below.r) * 0.95);
+      else if (piece.kind === "kwek") y += piece.r - 0.55;
       this.stack.set([STICK_X, y, piece.r, piece.k], i * 4);
       this.stackSeeds[i] = ((i * 1.7 + 0.3) % 1) + (piece.kind === "kwek" ? 2 : 0);
     }

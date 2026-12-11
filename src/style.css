@@ -70,7 +70,7 @@ html, body {
 .pips i.golden { background: var(--gold); border-color: var(--gold); transform: scale(1.12); }
 .pips i.raw { background: #efe2c4; border-color: #efe2c4; }
 .pips i.burnt { background: #3a1a0a; border-color: var(--bad); }
-.pips i.kwek { border-radius: 45% 45% 50% 50% / 55% 55% 45% 45%; }
+.pips i.kwek { width: 16px; height: 18px; margin-top: -2px; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; }
 .pips i.kwek.golden { background: #f2651a; border-color: #f2651a; }
 
 .popups { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
