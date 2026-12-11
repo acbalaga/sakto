@@ -2,14 +2,13 @@
  * One full-screen fragment shader draws the whole scene: the cart at night,
  * the pan of oil with rising bubbles, every fishball as a lit sphere, the
  * bamboo stick and the steam. One draw call per frame, no textures, no libraries.
+ * Runs in the render worker where the browser allows it, otherwise on the page.
  */
-import { Game, KIKIAM_ASPECT, OIL_BOTTOM, OIL_TOP, STICK_X, WORLD_H, WORLD_W, PIECE_GAP, type Kind } from "./sim";
-
-/** The kind rides in the integer part of each piece's seed: 0 fishball, 2 kwek-kwek, 4 kikiam. */
-const KIND_CODE: Record<Kind, number> = { fishball: 0, kwek: 2, kikiam: 4 };
-
-const MAX_BALLS = 24;
-const MAX_STACK = 5;
+import { KIKIAM_ASPECT, OIL_BOTTOM, OIL_TOP, STICK_X, WORLD_H, WORLD_W } from "./sim";
+import {
+  F_BALL_COUNT, F_BALL_SEEDS, F_BALLS, F_FESTIVE, F_GLOW, F_HEAT, F_RIPPLE, F_SPLASH, F_STACK, F_STACK_COUNT,
+  F_STACK_SEEDS, F_TIME, F_TIP, MAX_BALLS, MAX_STACK, type Layout,
+} from "./frame";
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -296,38 +295,21 @@ void main() {
 }
 `;
 
-export interface Layout {
-  scale: number;
-  originX: number;
-  originY: number;
-  width: number;
-  height: number;
-}
-
-/** Fit the 9×16 world: full width on phones, full height on wide screens, bottom aligned. */
-export function layout(cssW: number, cssH: number, dpr: number): Layout {
-  const width = Math.round(cssW * dpr);
-  const height = Math.round(cssH * dpr);
-  const scale = Math.min(width / WORLD_W, height / WORLD_H);
-  return { scale, originX: (width - WORLD_W * scale) / 2, originY: 0, width, height };
-}
-
-export class Renderer {
+export class GLScene {
   private gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
   private u: Record<string, WebGLUniformLocation | null> = {};
-  private balls = new Float32Array(MAX_BALLS * 4);
-  private seeds = new Float32Array(MAX_BALLS);
-  private stack = new Float32Array(MAX_STACK * 4);
-  private stackSeeds = new Float32Array(MAX_STACK);
-  lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
-  /** Christmas colours on the cart's bulbs. */
-  festive = false;
+  private lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
+  /** True when the browser draws WebGL on the CPU (no usable GPU), as on test servers and some old phones. */
+  readonly software: boolean;
 
-  constructor(private canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+  constructor(private canvas: HTMLCanvasElement | OffscreenCanvas) {
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
+    this.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
     this.prog = this.build();
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -361,53 +343,32 @@ export class Renderer {
     return prog;
   }
 
-  resize(cssW: number, cssH: number, dpr: number): void {
-    this.lay = layout(cssW, cssH, dpr);
-    this.canvas.width = this.lay.width;
-    this.canvas.height = this.lay.height;
-    this.gl.viewport(0, 0, this.lay.width, this.lay.height);
+  resize(lay: Layout): void {
+    this.lay = lay;
+    this.canvas.width = lay.width;
+    this.canvas.height = lay.height;
+    this.gl.viewport(0, 0, lay.width, lay.height);
   }
 
-  /** World point to CSS pixels from the top left, for placing HTML popups. */
-  toCss(x: number, y: number, dpr: number): { left: number; top: number } {
-    const l = this.lay;
-    return { left: (l.originX + x * l.scale) / dpr, top: (l.height - (l.originY + y * l.scale)) / dpr };
-  }
-
-  draw(game: Game, time: number, glow: number, ripple: [number, number, number], splash: number): void {
+  /** Draw one packed frame (see frame.ts). */
+  draw(f: Float32Array): void {
     const gl = this.gl;
-    const n = Math.min(MAX_BALLS, game.balls.length);
-    for (let i = 0; i < n; i++) {
-      const b = game.balls[i]!;
-      this.balls.set([b.x, b.y, b.r, b.k], i * 4);
-      this.seeds[i] = ((b.id * 0.6180339) % 1) + KIND_CODE[b.kind];
-    }
-    const m = Math.min(MAX_STACK, game.stack.length);
-    // Last speared sits lowest, just above the tip. A bigger piece pushes the ones above it up.
-    let y = game.tip + 0.55;
-    for (let i = m - 1; i >= 0; i--) {
-      const piece = game.stack[i]!;
-      const below = game.stack[i + 1];
-      if (i < m - 1 && below) y += Math.max(PIECE_GAP, (piece.r + below.r) * 0.95);
-      else if (piece.kind === "kwek") y += piece.r - 0.55;
-      this.stack.set([STICK_X, y, piece.r, piece.k], i * 4);
-      this.stackSeeds[i] = ((i * 1.7 + 0.3) % 1) + KIND_CODE[piece.kind];
-    }
-    gl.uniform2f(this.u.uOrigin!, this.lay.originX, this.lay.originY);
-    gl.uniform1f(this.u.uScale!, this.lay.scale);
-    gl.uniform1f(this.u.uTime!, time);
-    gl.uniform1f(this.u.uHeat!, game.heat);
-    gl.uniform1f(this.u.uTip!, game.tip);
-    gl.uniform1f(this.u.uGlow!, glow);
-    gl.uniform3f(this.u.uRipple!, ripple[0], ripple[1], ripple[2]);
-    gl.uniform1f(this.u.uSplash!, splash);
-    gl.uniform1f(this.u.uFestive!, this.festive ? 1 : 0);
-    gl.uniform4fv(this.u.uBalls!, this.balls);
-    gl.uniform1fv(this.u.uBallSeed!, this.seeds);
-    gl.uniform1i(this.u.uBallCount!, n);
-    gl.uniform4fv(this.u.uStack!, this.stack);
-    gl.uniform1fv(this.u.uStackSeed!, this.stackSeeds);
-    gl.uniform1i(this.u.uStackCount!, m);
+    const u = this.u;
+    gl.uniform2f(u.uOrigin!, this.lay.originX, this.lay.originY);
+    gl.uniform1f(u.uScale!, this.lay.scale);
+    gl.uniform1f(u.uTime!, f[F_TIME]!);
+    gl.uniform1f(u.uHeat!, f[F_HEAT]!);
+    gl.uniform1f(u.uTip!, f[F_TIP]!);
+    gl.uniform1f(u.uGlow!, f[F_GLOW]!);
+    gl.uniform3f(u.uRipple!, f[F_RIPPLE]!, f[F_RIPPLE + 1]!, f[F_RIPPLE + 2]!);
+    gl.uniform1f(u.uSplash!, f[F_SPLASH]!);
+    gl.uniform1f(u.uFestive!, f[F_FESTIVE]!);
+    gl.uniform4fv(u.uBalls!, f, F_BALLS, MAX_BALLS * 4);
+    gl.uniform1fv(u.uBallSeed!, f, F_BALL_SEEDS, MAX_BALLS);
+    gl.uniform1i(u.uBallCount!, f[F_BALL_COUNT]!);
+    gl.uniform4fv(u.uStack!, f, F_STACK, MAX_STACK * 4);
+    gl.uniform1fv(u.uStackSeed!, f, F_STACK_SEEDS, MAX_STACK);
+    gl.uniform1i(u.uStackCount!, f[F_STACK_COUNT]!);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

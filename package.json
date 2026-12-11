@@ -13,7 +13,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "budget": "node scripts/budget.mjs dist",
-    "e2e": "playwright test"
+    "e2e": "playwright test --project=phone",
+    "gate": "playwright test --project=gate-chromium --project=gate-webkit",
+    "gate:lighthouse": "node scripts/gate-lighthouse.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

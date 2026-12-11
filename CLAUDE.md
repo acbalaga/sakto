@@ -9,7 +9,10 @@ A one-thumb portrait browser game for sakto.acbalaga.dev. Static site, deployed 
 - `src/share.ts`: the share text. `src/rank.ts`: vendor rank and the manong's line on the result.
 - `src/quality.ts`: render scale that steps down on slow devices.
 - `src/render.ts`: one full-screen WebGL2 fragment shader draws the whole scene, one draw call.
+- `src/frame.ts`: packs one frame's numbers for the shader. `src/view.ts`: hands the canvas to `src/render.worker.ts` so drawing runs off the main thread, or draws on the page where a browser can't.
+- `GATE.md`: Fred's release gate, one line per check with its evidence. Update it after each gate run that changes a result.
 - `src/main.ts`: input, loop, HUD, menus. `src/audio.ts`: synthesized sounds.
+- `scripts/icon.py`: draws the home-screen icons in `public/` (numpy and Pillow, run by hand).
 - `test/`: Vitest for the simulation. `e2e/`: Playwright full run at phone size.
 
 ## Rules

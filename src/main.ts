@@ -1,12 +1,12 @@
 import "./style.css";
 import { Sfx } from "./audio";
 import { dayNumber, isChristmasSeason, manilaDate } from "./daily";
-import { Renderer } from "./render";
+import { View } from "./view";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
-import { SpeedMeter, nextScale, startScale } from "./quality";
+import { MIN_SCALE, SpeedMeter, nextScale, startScale } from "./quality";
 import { rankFor, vendorLine } from "./rank";
-import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
+import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, RUN_SECONDS, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -33,16 +33,15 @@ function saveDaily(run: RunSummary): void {
   }
 }
 
-const canvas = $<HTMLCanvasElement>("scene");
-let renderer: Renderer;
-try {
-  renderer = new Renderer(canvas);
-} catch {
+const renderer = new View($<HTMLCanvasElement>("scene"));
+let dead = false;
+renderer.onFail = () => {
+  dead = true;
   $("menu").hidden = true;
+  $("hud").hidden = true;
+  $("result").hidden = true;
   $("nogl").hidden = false;
-  throw new Error("WebGL2 unavailable");
-}
-
+};
 renderer.festive = isChristmasSeason(today);
 
 const sfx = new Sfx();
@@ -57,8 +56,11 @@ let freezeUntil = 0;
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let scale = startScale(window.devicePixelRatio);
+let looping = false; // the frame loop, see "loop" below
+let stillMark = 0;
 function resize(): void {
   renderer.resize(window.innerWidth, window.innerHeight, scale);
+  wake();
 }
 window.addEventListener("resize", resize);
 resize();
@@ -85,7 +87,9 @@ function start(): void {
   $("result").hidden = true;
   $("hud").hidden = false;
   updateHud();
+  wake();
   sfx.sizzle(true);
+  $("popups").replaceChildren(); // a "−1s" from the last run must not float into this one
   popup("Go", STICK_X, 11, "go");
 }
 
@@ -172,6 +176,7 @@ function hitstop(now: number, seconds: number): void {
 
 function kick(): void {
   if (calm.matches) return;
+  const canvas = $("scene"); // looked up each time: the page may have swapped in a fresh canvas
   canvas.classList.remove("kick");
   void canvas.offsetWidth;
   canvas.classList.add("kick");
@@ -221,6 +226,7 @@ const STICK_EMOJI = { clean: "🍢", burnt: "🔥", raw: "⚪" } as const;
 
 function finish(): void {
   mode = "result";
+  wake();
   const run = game.summary();
   lastRun = run;
   if (official) saveDaily(run);
@@ -266,6 +272,24 @@ $("share").addEventListener("click", async () => {
 });
 
 // ---- loop ----
+// Without a GPU (WebGL drawn on the CPU) every frame is expensive and slows the whole page,
+// so the menu and result screens show one still frame and only a run animates. With a GPU
+// the loop never stops.
+/** Something changed that needs drawing: start the loop if it stopped. */
+function wake(): void {
+  stillMark = renderer.sent;
+  if (looping || dead || renderer.where === "none") return;
+  looping = true;
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+renderer.onReady = () => {
+  if (renderer.software) {
+    scale = MIN_SCALE;
+    renderer.resize(window.innerWidth, window.innerHeight, scale);
+  }
+  wake();
+};
 let acc = 0;
 let last = performance.now();
 const speed = new SpeedMeter();
@@ -273,22 +297,28 @@ const speed = new SpeedMeter();
 function resetSpeed(): void {
   speed.reset();
 }
+// The frame-time average follows frames that actually reach the screen, which is what a slow GPU slows down.
+renderer.onFrame = (gap) => {
+  if (mode !== "playing" || document.hidden) return;
+  if (speed.sample(gap)) {
+    const next = nextScale(scale, speed.avg);
+    if (next !== scale) {
+      scale = next;
+      resize();
+    }
+  }
+};
 function frame(nowMs: number): void {
+  if (dead) {
+    looping = false;
+    return;
+  }
   const now = nowMs / 1000;
   const raw = nowMs - last;
   // Catch up at most 0.25 s per frame: enough to keep real time on a slow
   // device, small enough that a stall (tab switch, alert) doesn't jump the run.
   const dt = Math.min(0.25, raw / 1000);
   last = nowMs;
-  if (mode === "playing" && !document.hidden) {
-    if (speed.sample(raw)) {
-      const next = nextScale(scale, speed.avg);
-      if (next !== scale) {
-        scale = next;
-        resize();
-      }
-    }
-  }
   if (!document.hidden && now >= freezeUntil) {
     acc += dt;
     while (acc >= STEP && now >= freezeUntil) {
@@ -310,9 +340,12 @@ function frame(nowMs: number): void {
   }
   glow = Math.max(0, glow - dt * 2.5);
   renderer.draw(game, now, glow, ripple, splash);
+  if (renderer.software && mode !== "playing" && renderer.done > stillMark) {
+    looping = false;
+    return;
+  }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 // Test hook for the browser smoke test: read-only view of the run.
 (window as unknown as { __sakto: () => unknown }).__sakto = () => ({
@@ -322,4 +355,9 @@ requestAnimationFrame(frame);
   stack: game.stack.length,
   frameMs: Math.round(speed.avg),
   scale,
+  drawsIn: renderer.where,
 });
+// Test hook for the gate's restart test: ends the run through the normal end path, as if time ran out.
+(window as unknown as { __saktoEndRun: () => void }).__saktoEndRun = () => {
+  if (mode === "playing") game.penalty = RUN_SECONDS;
+};
