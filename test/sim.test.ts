@@ -108,6 +108,37 @@ describe("stabbing", () => {
     expect(g.penalty).toBe(WHIFF_PENALTY);
   });
 
+  // Hit window: the stick spears a piece whose centre is within 0.8 of its half width of the stick.
+  // Fixed seed (emptyGame uses seed 1); the pan is cleared so each case controls its one piece.
+  const edge = 0.55 * 0.8;
+  it("hit: a piece just inside the hit window is speared", () => {
+    const g = emptyGame();
+    g.balls = [ball({ x: STICK_X + edge - 0.01 })];
+    stabAndSettle(g);
+    expect(g.stack).toHaveLength(1);
+    expect(g.penalty).toBe(0);
+  });
+
+  it("near-miss: a piece just outside the hit window stays in the oil and the stab costs a second", () => {
+    const g = emptyGame();
+    g.balls = [ball({ x: STICK_X - edge - 0.01 })];
+    stabAndSettle(g);
+    expect(g.stack).toHaveLength(0);
+    expect(g.balls).toHaveLength(1);
+    expect(g.penalty).toBe(WHIFF_PENALTY);
+  });
+
+  it("miss: a piece far from the stick is untouched, and the result is the same every time", () => {
+    const run = () => {
+      const g = emptyGame();
+      g.balls = [ball({ x: STICK_X + 2.5 })];
+      stabAndSettle(g);
+      return { stack: g.stack.length, balls: g.balls.length, penalty: g.penalty, whiffs: g.summary().whiffs };
+    };
+    expect(run()).toEqual({ stack: 0, balls: 1, penalty: WHIFF_PENALTY, whiffs: 1 });
+    expect(run()).toEqual(run());
+  });
+
   it("ignores taps while the stick is still moving, apart from a short buffer", () => {
     const g = emptyGame();
     g.tap();
@@ -224,6 +255,24 @@ describe("whole runs", () => {
     expect(a).toEqual(play());
     expect(a.score).toBeGreaterThan(0);
     expect(a.sticks.length).toBeGreaterThan(3);
+  });
+});
+
+describe("restarts", () => {
+  it("plays 10 runs in a row from the same seed with identical results, so nothing carries over", () => {
+    const play = () => {
+      const g = new Game(hashSeed("sakto:2026-12-11"));
+      let n = 0;
+      while (!g.ended && n < 10000) {
+        if (g.phase === "idle" && n % 40 === 0) g.tap();
+        g.step();
+        n++;
+      }
+      return { summary: g.summary(), time: g.time, penalty: g.penalty };
+    };
+    const first = play();
+    expect(first.summary.pieces).toBeGreaterThan(0);
+    for (let i = 0; i < 9; i++) expect(play()).toEqual(first);
   });
 });
 

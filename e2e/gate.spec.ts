@@ -1,0 +1,259 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+// Fred's base and Sakto gates, run in Chromium and WebKit. Each test writes its numbers to
+// test-results/gate/ so GATE.md can cite them; the assertions are the pass lines.
+
+const SIZES = [
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+  { width: 430, height: 932 },
+];
+const OUT = "test-results/gate";
+mkdirSync(OUT, { recursive: true });
+const save = (name: string, data: unknown) => writeFileSync(`${OUT}/${name}.json`, JSON.stringify(data, null, 2));
+
+type Peek = { mode: string; remaining: number; score: number; stack: number; frameMs: number; scale: number };
+const peek = (page: Page) => page.evaluate(() => (window as unknown as { __sakto: () => Peek }).__sakto());
+const endRun = (page: Page) => page.evaluate(() => (window as unknown as { __saktoEndRun: () => void }).__saktoEndRun());
+
+/** Console errors and warnings, and uncaught exceptions, from the moment the page starts. */
+function listen(page: Page): string[] {
+  const logs: string[] = [];
+  page.on("pageerror", (e) => logs.push(`uncaught: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() === "error" || m.type() === "warning") logs.push(`${m.type()}: ${m.text()}`);
+  });
+  return logs;
+}
+
+/** Every visible control on screen, with its box. */
+async function controls(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=button], [tabindex]")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+      })
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          name: el.id || el.getAttribute("aria-label") || el.textContent?.trim() || el.tagName,
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+        };
+      }),
+  );
+}
+
+async function screenCheck(page: Page, label: string, height: number) {
+  const box = await controls(page);
+  const scroll = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  return {
+    screen: label,
+    horizontalScroll: scroll.scrollWidth > scroll.clientWidth,
+    controls: box.map((c) => ({
+      ...c,
+      bigEnough: c.width >= 44 && c.height >= 44,
+      inThumbZone: c.top >= Math.floor(0.4 * height),
+    })),
+  };
+}
+
+test("three phone sizes: renders, no sideways scroll, 44 px targets, every control in the bottom 60%", async ({ page, browserName }) => {
+  const results = [];
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Sakto" })).toBeVisible();
+    await expect(page.locator("#nogl")).toBeHidden();
+    await page.waitForTimeout(500);
+    const tag = `${browserName}-${size.width}x${size.height}`;
+    await page.screenshot({ path: `${OUT}/${tag}-menu.png` });
+    const menu = await screenCheck(page, "menu", size.height);
+
+    await page.getByRole("button", { name: "Start" }).click();
+    await expect(page.locator("#hud")).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${OUT}/${tag}-play.png` });
+    const play = await screenCheck(page, "play", size.height);
+
+    await endRun(page);
+    await expect(page.locator("#result")).toBeVisible();
+    await page.screenshot({ path: `${OUT}/${tag}-result.png` });
+    const result = await screenCheck(page, "result", size.height);
+    results.push({ size, screens: [menu, play, result] });
+  }
+  save(`${browserName}-layout`, results);
+  for (const r of results)
+    for (const s of r.screens) {
+      expect(s.horizontalScroll, `${r.size.width}x${r.size.height} ${s.screen}`).toBe(false);
+      for (const c of s.controls) {
+        expect(c.bigEnough, `${r.size.width}x${r.size.height} ${s.screen} ${c.name} ${c.width}x${c.height}`).toBe(true);
+        expect(c.inThumbZone, `${r.size.width}x${r.size.height} ${s.screen} ${c.name} top ${c.top}`).toBe(true);
+      }
+    }
+});
+
+test("first play in one tap, then a full 60 s run with no console errors or warnings", async ({ page, browserName }) => {
+  test.setTimeout(240_000);
+  const logs = listen(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sakto" })).toBeVisible();
+  const loaded = Date.now();
+  await page.getByRole("button", { name: "Start" }).click(); // the one tap
+  await expect.poll(async () => (await peek(page)).mode).toBe("playing");
+  const firstTapToPlayMs = Date.now() - loaded;
+
+  const started = Date.now();
+  let taps = 0;
+  while (!(await page.locator("#result").isVisible()) && Date.now() - started < 150_000) {
+    await page.mouse.click(200, 520);
+    taps++;
+    await page.waitForTimeout(400);
+  }
+  await expect(page.locator("#result")).toBeVisible({ timeout: 1_000 });
+  await expect(page.locator("#share-preview")).toContainText("Sakto #");
+  await page.screenshot({ path: `${OUT}/${browserName}-full-run-result.png` });
+  save(`${browserName}-console`, { tapsToStart: 1, firstTapToPlayMs, taps, wallSeconds: Math.round((Date.now() - started) / 1000), logs });
+  expect(logs).toEqual([]);
+});
+
+test("game over and restart 10 times with no leftover state", async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  const logs = listen(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const loops = [];
+  for (let i = 0; i < 10; i++) {
+    await page.getByRole("button", { name: i === 0 ? "Start" : "Play again" }).click();
+    await expect.poll(async () => (await peek(page)).mode).toBe("playing");
+    const fresh = await page.evaluate(() => ({
+      score: document.getElementById("score")!.textContent,
+      streak: document.getElementById("streak")!.textContent,
+      pips: [...document.getElementById("pips")!.children].map((p) => p.className).join(","),
+      resultHidden: document.getElementById("result")!.hidden,
+      popups: document.getElementById("popups")!.children.length,
+    }));
+    const p = await peek(page);
+    for (let t = 0; t < 3; t++) {
+      await page.mouse.click(200, 520);
+      await page.waitForTimeout(450);
+    }
+    await endRun(page);
+    await expect(page.locator("#result")).toBeVisible();
+    const shown = Number(await page.locator("#result-score").textContent());
+    const after = await peek(page);
+    loops.push({ loop: i + 1, startScore: p.score, startStack: p.stack, startRemaining: Number(p.remaining.toFixed(2)), ...fresh, endScore: after.score, shown, shareLabel: await page.locator("#share").textContent() });
+  }
+  save(`${browserName}-restarts`, { loops, logs });
+  for (const l of loops) {
+    expect(l.startScore).toBe(0);
+    expect(l.startStack).toBe(0);
+    expect(l.startRemaining).toBeGreaterThan(59);
+    expect(l.score).toBe("0");
+    expect(l.streak).toBe("");
+    expect(l.pips).toBe(",,,,");
+    expect(l.resultHidden).toBe(true);
+    expect(l.popups).toBeLessThanOrEqual(1); // only the "Go" cue
+    expect(l.shown).toBe(l.endScore);
+    expect(l.shareLabel).toBe("Share");
+  }
+  expect(logs).toEqual([]);
+});
+
+test("share text and link preview carry the Sakto name and image", async ({ page, context, browserName, request }) => {
+  await page.goto("/");
+  const meta = await page.evaluate(() => {
+    const get = (sel: string) => document.querySelector(sel)?.getAttribute("content") ?? null;
+    return {
+      title: document.title,
+      ogTitle: get('meta[property="og:title"]'),
+      ogImage: get('meta[property="og:image"]'),
+      ogUrl: get('meta[property="og:url"]'),
+      twitterCard: get('meta[name="twitter:card"]'),
+    };
+  });
+  const og = await request.get("/og.png");
+  const png = await og.body();
+  const ogSize = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+  let shared: string | null = null;
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Start" }).click();
+    await endRun(page);
+    await expect(page.locator("#result")).toBeVisible();
+    await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined }));
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect(page.locator("#share")).toHaveText("Copied");
+    shared = await page.evaluate(() => navigator.clipboard.readText());
+  }
+  save(`${browserName}-share`, { meta, ogStatus: og.status(), ogType: og.headers()["content-type"], ogSize, shared });
+  expect(meta.title).toBe("Sakto");
+  expect(meta.ogTitle).toBe("Sakto");
+  expect(meta.ogImage).toBe("https://sakto.acbalaga.dev/og.png");
+  expect(meta.ogUrl).toBe("https://sakto.acbalaga.dev/");
+  expect(meta.twitterCard).toBe("summary_large_image");
+  expect(og.status()).toBe(200);
+  expect(ogSize).toEqual({ width: 1200, height: 630 });
+  if (shared !== null) {
+    expect(shared).toMatch(/^Sakto #\d+ · \d+ · /);
+    expect(shared).toContain("http://localhost:4173/");
+  }
+});
+
+test("frame time during play with a 4x CPU throttle", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "CPU throttling is a Chrome DevTools feature");
+  test.setTimeout(120_000);
+  // Time each animation frame's own work (simulation, HUD, WebGL commands) and the gap between frames.
+  await page.addInitScript(() => {
+    const work: number[] = [];
+    const gaps: number[] = [];
+    let prev = 0;
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) =>
+      raf((t) => {
+        if (prev) gaps.push(t - prev);
+        prev = t;
+        const s = performance.now();
+        cb(t);
+        work.push(performance.now() - s);
+      });
+    (window as unknown as { __frames: () => unknown }).__frames = () => ({ work: work.splice(0), gaps: gaps.splice(0) });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.waitForTimeout(2_000);
+  await page.evaluate(() => (window as unknown as { __frames: () => unknown }).__frames()); // drop warm-up frames
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15_000) {
+    await page.mouse.click(200, 520);
+    await page.waitForTimeout(400);
+  }
+  const f = (await page.evaluate(() => (window as unknown as { __frames: () => unknown }).__frames())) as { work: number[]; gaps: number[] };
+  const p = (xs: number[], q: number) => {
+    const s = [...xs].sort((a, b) => a - b);
+    return Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))]! * 10) / 10;
+  };
+  const report = {
+    throttle: "4x CPU",
+    frames: f.work.length,
+    mainThreadWorkMs: { p50: p(f.work, 0.5), p95: p(f.work, 0.95), max: p(f.work, 1) },
+    frameGapMs: { p50: p(f.gaps, 0.5), p95: p(f.gaps, 0.95) },
+    renderScale: (await peek(page)).scale,
+    note: "frameGapMs includes software WebGL (SwiftShader, no GPU on the CI runner), so it overstates a phone's real frame time",
+  };
+  save("chromium-frames", report);
+  expect(report.frames).toBeGreaterThan(20);
+  expect(report.mainThreadWorkMs.p95).toBeLessThan(20);
+});

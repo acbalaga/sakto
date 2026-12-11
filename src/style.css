@@ -58,11 +58,13 @@ html, body {
   border: 1px solid var(--line);
   color: var(--ink);
   border-radius: 999px;
-  width: 40px; height: 40px;
+  width: 44px; height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
 }
+/* Bottom-left, inside thumb reach, away from where a right thumb taps to stab. */
+#mute { position: fixed; left: calc(env(safe-area-inset-left) + 14px); bottom: calc(env(safe-area-inset-bottom) + 18px); }
 .icon-btn svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn .ico-off, .icon-btn.muted .ico-on { display: none; }
 .icon-btn.muted .ico-off { display: block; }
@@ -172,8 +174,8 @@ h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 60px; 
   -webkit-user-select: text;
   user-select: text;
 }
-.foot { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
-.foot a { color: var(--muted); }
+.foot { margin: 6px 0 -10px; font-size: 12px; color: var(--muted); }
+.foot a { color: var(--muted); display: inline-block; min-width: 44px; min-height: 44px; line-height: 44px; padding: 0 6px; }
 
 ::selection { background: var(--gold); color: #2a1204; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }

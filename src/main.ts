@@ -6,7 +6,7 @@ import { hashSeed } from "./rng";
 import { shareText } from "./share";
 import { SpeedMeter, nextScale, startScale } from "./quality";
 import { rankFor, vendorLine } from "./rank";
-import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
+import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, RUN_SECONDS, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -323,3 +323,7 @@ requestAnimationFrame(frame);
   frameMs: Math.round(speed.avg),
   scale,
 });
+// Test hook for the gate's restart test: ends the run through the normal end path, as if time ran out.
+(window as unknown as { __saktoEndRun: () => void }).__saktoEndRun = () => {
+  if (mode === "playing") game.penalty = RUN_SECONDS;
+};

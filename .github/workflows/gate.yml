@@ -1,0 +1,64 @@
+name: gate
+
+# Fred's release gate (base + Sakto lines). Evidence lands in the "gate" artifact and the job summary.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Browser gate (Chromium and WebKit, three phone sizes)
+        run: npm run gate
+        env:
+          CI: "true"
+      - name: Lighthouse, mobile, simulated slow 4G
+        if: always()
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
+          mkdir -p test-results/gate
+          npx --yes lighthouse@13.8.0 http://localhost:4173/ \
+            --form-factor=mobile --throttling-method=simulate \
+            --only-categories=performance,accessibility,best-practices \
+            --output=json --output=html --output-path=test-results/gate/lighthouse \
+            --chrome-flags="--headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader" --quiet
+          npm run gate:lighthouse -- test-results/gate/lighthouse.report.json
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Gate evidence"
+            for f in test-results/gate/*.json; do
+              case "$f" in *report.json) continue;; esac
+              echo "### $(basename "$f")"
+              echo '```json'
+              head -c 6000 "$f"
+              echo
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gate
+          path: test-results/gate/
+          retention-days: 90
