@@ -15,7 +15,9 @@ describe("render scale", () => {
     // Result screen with the share sheet open: the browser throttles frames on purpose.
     expect(countsTowardSpeed(false, false, 40)).toBe(false);
     expect(countsTowardSpeed(true, true, 40)).toBe(false);
-    expect(countsTowardSpeed(true, false, 600)).toBe(false);
+    expect(countsTowardSpeed(true, false, 1500)).toBe(false);
+    // Software rendering can take several hundred ms a frame; that must still count so the scale drops.
+    expect(countsTowardSpeed(true, false, 400)).toBe(true);
   });
   it("steps down while frames are slow, never below the floor", () => {
     let s = 2;

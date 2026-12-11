@@ -7,7 +7,7 @@ export const MIN_SCALE = 0.5;
 const SLOW_MS = 28; // slower than ~36 fps: drop resolution
 const STEP_DOWN = 0.75;
 
-const STALL_MS = 250; // a gap this long is the page being paused (share sheet, app switch), not GPU load
+const STALL_MS = 1000; // a gap this long is the page being paused (share sheet, app switch). Shorter gaps can be a slow GPU and must count.
 
 /**
  * Whether a frame should count toward the speed average. Only frames during a run matter: that is
