@@ -300,11 +300,16 @@ export class GLScene {
   private prog: WebGLProgram;
   private u: Record<string, WebGLUniformLocation | null> = {};
   private lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
+  /** True when the browser draws WebGL on the CPU (no usable GPU), as on test servers and some old phones. */
+  readonly software: boolean;
 
   constructor(private canvas: HTMLCanvasElement | OffscreenCanvas) {
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
+    this.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
     this.prog = this.build();
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);

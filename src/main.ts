@@ -4,7 +4,7 @@ import { dayNumber, isChristmasSeason, manilaDate } from "./daily";
 import { View } from "./view";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
-import { SpeedMeter, nextScale, startScale } from "./quality";
+import { MIN_SCALE, SpeedMeter, nextScale, startScale } from "./quality";
 import { rankFor, vendorLine } from "./rank";
 import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, RUN_SECONDS, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
@@ -56,8 +56,11 @@ let freezeUntil = 0;
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let scale = startScale(window.devicePixelRatio);
+let looping = false; // the frame loop, see "loop" below
+let stillMark = 0;
 function resize(): void {
   renderer.resize(window.innerWidth, window.innerHeight, scale);
+  wake();
 }
 window.addEventListener("resize", resize);
 resize();
@@ -84,6 +87,7 @@ function start(): void {
   $("result").hidden = true;
   $("hud").hidden = false;
   updateHud();
+  wake();
   sfx.sizzle(true);
   $("popups").replaceChildren(); // a "−1s" from the last run must not float into this one
   popup("Go", STICK_X, 11, "go");
@@ -222,6 +226,7 @@ const STICK_EMOJI = { clean: "🍢", burnt: "🔥", raw: "⚪" } as const;
 
 function finish(): void {
   mode = "result";
+  wake();
   const run = game.summary();
   lastRun = run;
   if (official) saveDaily(run);
@@ -267,6 +272,24 @@ $("share").addEventListener("click", async () => {
 });
 
 // ---- loop ----
+// Without a GPU (WebGL drawn on the CPU) every frame is expensive and slows the whole page,
+// so the menu and result screens show one still frame and only a run animates. With a GPU
+// the loop never stops.
+/** Something changed that needs drawing: start the loop if it stopped. */
+function wake(): void {
+  stillMark = renderer.sent;
+  if (looping || dead || renderer.where === "none") return;
+  looping = true;
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+renderer.onReady = () => {
+  if (renderer.software) {
+    scale = MIN_SCALE;
+    renderer.resize(window.innerWidth, window.innerHeight, scale);
+  }
+  wake();
+};
 let acc = 0;
 let last = performance.now();
 const speed = new SpeedMeter();
@@ -286,7 +309,10 @@ renderer.onFrame = (gap) => {
   }
 };
 function frame(nowMs: number): void {
-  if (dead) return;
+  if (dead) {
+    looping = false;
+    return;
+  }
   const now = nowMs / 1000;
   const raw = nowMs - last;
   // Catch up at most 0.25 s per frame: enough to keep real time on a slow
@@ -314,9 +340,12 @@ function frame(nowMs: number): void {
   }
   glow = Math.max(0, glow - dt * 2.5);
   renderer.draw(game, now, glow, ripple, splash);
+  if (renderer.software && mode !== "playing" && renderer.done > stillMark) {
+    looping = false;
+    return;
+  }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 // Test hook for the browser smoke test: read-only view of the run.
 (window as unknown as { __sakto: () => unknown }).__sakto = () => ({

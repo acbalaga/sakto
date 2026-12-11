@@ -5,7 +5,7 @@ import { FRAME_FLOATS, layout, packFrame, toCss, type Layout } from "./frame";
 import type { Game } from "./sim";
 import type { FromWorker, ToWorker } from "./render.worker";
 
-type Scene = { resize(lay: Layout): void; draw(f: Float32Array): void };
+type Scene = { resize(lay: Layout): void; draw(f: Float32Array): void; software: boolean };
 
 export class View {
   lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
@@ -14,8 +14,15 @@ export class View {
   onFrame: (gapMs: number) => void = () => {};
   /** Called once if no way of drawing works. */
   onFail: () => void = () => {};
+  /** Called once the scene can draw (and again if it had to move to the page). */
+  onReady: () => void = () => {};
   /** "worker", "page", or "none" while starting up. */
   where: "worker" | "page" | "none" = "none";
+  /** True when WebGL runs on the CPU. The page then goes easy on it (see main.ts). */
+  software = false;
+  /** Frames handed to the scene, and frames it finished. */
+  sent = 0;
+  done = 0;
 
   private frame = new Float32Array(FRAME_FLOATS);
   private worker: Worker | null = null;
@@ -31,7 +38,10 @@ export class View {
         w.onmessage = (e: MessageEvent<FromWorker>) => this.fromWorker(e.data);
         w.onerror = () => this.toPage();
         this.worker = w;
-        this.send({ type: "init", canvas: off }, [off]);
+        // Compile the shader after the page has loaded, so it doesn't compete with the first paint.
+        const init = () => this.worker?.postMessage({ type: "init", canvas: off } satisfies ToWorker, [off]);
+        if (document.readyState === "complete") init();
+        else window.addEventListener("load", init, { once: true });
         return;
       } catch {
         this.worker = null;
@@ -54,6 +64,7 @@ export class View {
   draw(game: Game, time: number, glow: number, ripple: readonly [number, number, number], splash: number): void {
     if (this.busy) return;
     packFrame(this.frame, game, time, glow, ripple, splash, this.festive);
+    this.sent++;
     if (this.worker) {
       this.busy = true;
       this.send({ type: "draw", frame: this.frame.slice() });
@@ -70,6 +81,8 @@ export class View {
   private fromWorker(m: FromWorker): void {
     if (m.type === "ready") {
       this.where = "worker";
+      this.software = m.software;
+      this.onReady();
       this.busy = false;
     } else if (m.type === "drawn") {
       this.busy = false;
@@ -80,6 +93,7 @@ export class View {
   }
 
   private drawn(): void {
+    this.done++;
     const now = performance.now();
     if (this.lastFrame) this.onFrame(now - this.lastFrame);
     this.lastFrame = now;
@@ -97,11 +111,14 @@ export class View {
     }
     this.where = "page";
     this.busy = true;
+    this.done = this.sent; // a frame lost with the worker won't come back
     import("./render").then(
       ({ GLScene }) => {
         try {
           this.scene = new GLScene(this.canvas);
           this.scene.resize(this.lay);
+          this.software = this.scene.software;
+          this.onReady();
           this.busy = false;
         } catch {
           this.onFail();
