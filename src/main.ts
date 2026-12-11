@@ -214,7 +214,9 @@ let framesSinceCheck = 0;
 function frame(nowMs: number): void {
   const now = nowMs / 1000;
   const raw = nowMs - last;
-  const dt = Math.min(0.1, raw / 1000);
+  // Catch up at most 0.25 s per frame: enough to keep real time on a slow
+  // device, small enough that a stall (tab switch, alert) doesn't jump the run.
+  const dt = Math.min(0.25, raw / 1000);
   last = nowMs;
   if (!document.hidden && raw < 1000) {
     frameMs += (raw - frameMs) * 0.1;
@@ -245,4 +247,11 @@ function frame(nowMs: number): void {
 requestAnimationFrame(frame);
 
 // Test hook for the browser smoke test: read-only view of the run.
-(window as unknown as { __sakto: () => unknown }).__sakto = () => ({ mode, remaining: game.remaining, score: game.score, stack: game.stack.length });
+(window as unknown as { __sakto: () => unknown }).__sakto = () => ({
+  mode,
+  remaining: game.remaining,
+  score: game.score,
+  stack: game.stack.length,
+  frameMs: Math.round(frameMs),
+  scale,
+});

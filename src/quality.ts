@@ -1,6 +1,6 @@
 // Render-resolution control. The whole scene is one fragment shader, so cost
 // grows with pixel count. On a slow GPU (or software rendering) frames take
-// longer than the 0.1 s step cap in the loop, and the game clock falls behind
+// longer than the loop can catch up on, and the game clock falls behind
 // the wall clock. Lowering the render scale keeps the run at real speed.
 
 export const MIN_SCALE = 0.5;

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-type Peek = { mode: string; remaining: number; score: number; stack: number };
+type Peek = { mode: string; remaining: number; score: number; stack: number; frameMs: number; scale: number };
 const peek = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __sakto: () => Peek }).__sakto());
 
 test("plays a run at phone width and shows a share line", async ({ page }) => {
@@ -22,7 +22,14 @@ test("plays a run at phone width and shows a share line", async ({ page }) => {
   expect(mid.mode).toBe("playing");
   expect(mid.remaining).toBeLessThan(60);
 
-  await expect(page.locator("#result")).toBeVisible({ timeout: 75_000 });
+  // Log the game clock against the wall clock, so a slow run shows why.
+  const started = Date.now();
+  while (!(await page.locator("#result").isVisible()) && Date.now() - started < 75_000) {
+    const p = await peek(page);
+    console.log(`wall ${((Date.now() - started) / 1000).toFixed(0)}s · left ${p.remaining.toFixed(1)}s · frame ${p.frameMs} ms · scale ${p.scale}`);
+    await page.waitForTimeout(5_000);
+  }
+  await expect(page.locator("#result")).toBeVisible({ timeout: 1_000 });
   await page.screenshot({ path: "test-results/result.png" });
   await expect(page.locator("#share-preview")).toContainText("Sakto #");
   expect(errors).toEqual([]);
