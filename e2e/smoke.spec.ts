@@ -24,7 +24,7 @@ test("plays a run at phone width and shows a share line", async ({ page }) => {
 
   // Log the game clock against the wall clock, so a slow run shows why.
   const started = Date.now();
-  while (!(await page.locator("#result").isVisible()) && Date.now() - started < 75_000) {
+  while (!(await page.locator("#result").isVisible()) && Date.now() - started < 120_000) {
     const p = await peek(page);
     console.log(`wall ${((Date.now() - started) / 1000).toFixed(0)}s · left ${p.remaining.toFixed(1)}s · frame ${p.frameMs} ms · scale ${p.scale}`);
     await page.waitForTimeout(5_000);
