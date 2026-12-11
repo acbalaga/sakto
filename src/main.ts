@@ -1,6 +1,6 @@
 import "./style.css";
 import { Sfx } from "./audio";
-import { dayNumber, manilaDate } from "./daily";
+import { dayNumber, isChristmasSeason, manilaDate } from "./daily";
 import { Renderer } from "./render";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
@@ -42,6 +42,8 @@ try {
   $("nogl").hidden = false;
   throw new Error("WebGL2 unavailable");
 }
+
+renderer.festive = isChristmasSeason(today);
 
 const sfx = new Sfx();
 let mode: Mode = "menu";

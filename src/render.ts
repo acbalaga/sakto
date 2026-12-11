@@ -28,6 +28,7 @@ uniform float uTip;
 uniform float uGlow;
 uniform vec3 uRipple;
 uniform float uSplash;
+uniform float uFestive;
 uniform vec4 uBalls[${MAX_BALLS}];
 uniform float uBallSeed[${MAX_BALLS}];
 uniform int uBallCount;
@@ -147,13 +148,14 @@ void main() {
       col += tint * disc * tw * fade * 0.16;
     }
   }
-  // String of Christmas bulbs sagging across the cart.
+  // String of bulbs sagging across the cart: Christmas colours in season, plain warm white otherwise.
   float wy = 13.55 - 0.5 * (1.0 - pow((p.x - W * 0.5) / 5.2, 2.0));
   col = mix(col, vec3(0.02), (1.0 - smoothstep(0.0, px * 1.5, abs(p.y - wy))) * 0.9);
   for (int i = 0; i < 7; i++) {
     float bx = 0.75 + float(i) * 1.25;
     float by = 13.55 - 0.5 * (1.0 - pow((bx - W * 0.5) / 5.2, 2.0)) - 0.2;
-    vec3 bc = i % 3 == 0 ? vec3(1.0, 0.78, 0.42) : i % 3 == 1 ? vec3(1.0, 0.32, 0.22) : vec3(0.42, 0.95, 0.5);
+    vec3 warm = vec3(1.0, 0.78, 0.42);
+    vec3 bc = mix(warm, i % 3 == 0 ? warm : i % 3 == 1 ? vec3(1.0, 0.32, 0.22) : vec3(0.42, 0.95, 0.5), uFestive);
     float flick = i == 4 ? 0.65 + 0.35 * step(0.15, fract(sin(floor(uTime * 7.0)) * 91.7)) : 1.0;
     float bd = length((p - vec2(bx, by)) * vec2(1.0, 0.8));
     col += bc * (exp(-bd * 9.0) * 1.6 + exp(-bd * 1.8) * 0.12) * flick;
@@ -296,6 +298,8 @@ export class Renderer {
   private stack = new Float32Array(MAX_STACK * 4);
   private stackSeeds = new Float32Array(MAX_STACK);
   lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
+  /** Christmas colours on the cart's bulbs. */
+  festive = false;
 
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
@@ -309,7 +313,7 @@ export class Renderer {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     for (const name of [
-      "uOrigin", "uScale", "uTime", "uHeat", "uTip", "uGlow", "uRipple", "uSplash",
+      "uOrigin", "uScale", "uTime", "uHeat", "uTip", "uGlow", "uRipple", "uSplash", "uFestive",
       "uBalls", "uBallSeed", "uBallCount", "uStack", "uStackSeed", "uStackCount",
     ]) {
       this.u[name] = gl.getUniformLocation(this.prog, name);
@@ -374,6 +378,7 @@ export class Renderer {
     gl.uniform1f(this.u.uGlow!, glow);
     gl.uniform3f(this.u.uRipple!, ripple[0], ripple[1], ripple[2]);
     gl.uniform1f(this.u.uSplash!, splash);
+    gl.uniform1f(this.u.uFestive!, this.festive ? 1 : 0);
     gl.uniform4fv(this.u.uBalls!, this.balls);
     gl.uniform1fv(this.u.uBallSeed!, this.seeds);
     gl.uniform1i(this.u.uBallCount!, n);

@@ -14,6 +14,7 @@ A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook 
 - Kikiam (long bean-curd rolls) show up after the first couple of seconds. They are wide, so easy to hit, but they cook about a third faster. Each golden one on a clean stick pays 25 extra.
 - The oil heats up over the run: balls move faster and stay golden for less time.
 - The result gives you a vendor rank (Stick holder up to Barangay legend) and a line from the manong.
+- The cart is lit by a string of bulbs. From September 1 to January 6 (the ber months through Three Kings) they turn red, green and gold; the rest of the year they are plain warm white.
 - Everyone in the Philippines plays the same oil each day (Manila calendar day). The first run of the day is your score; later runs are practice.
 
 Share line example:
