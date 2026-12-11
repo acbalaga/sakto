@@ -98,27 +98,32 @@ vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
   float cover, z, edge;
   vec3 n;
   if (kik > 0.5) {
-    // Kikiam: a flat oblong log cut on a bias at both ends, with a lumpy outline.
-    vec2 b = vec2(1.0 + KIKIAM_LEN - 0.25, 0.74) * r;
-    vec2 pk = vec2(d.x - 0.38 * d.y, d.y);
-    // Slightly thinner toward the ends, like a hand-rolled log.
-    pk.y /= 1.0 - 0.12 * pow(clamp(abs(pk.x) / b.x, 0.0, 1.0), 2.0);
-    float rc = 0.6 * r;
-    vec2 e = abs(pk) - b + rc;
-    float sd = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - rc;
-    sd += (noise(pk / r * vec2(2.2, 3.4) + seed * 13.0) - 0.5) * 0.16 * r;
+    // Kikiam: a puffy spindle, plump in the middle and tapering to a point at each end,
+    // its skin blistered from the oil. Each piece floats at its own slight tilt.
+    float ang = (seed - 0.5) * 0.5;
+    float ca = cos(ang), sa = sin(ang);
+    vec2 pk = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+    float a = (1.0 + KIKIAM_LEN - 0.1) * r; // half length
+    float u = clamp(pk.x / a, -1.0, 1.0);
+    float au = abs(u);
+    float base0 = max(1.0 - pow(au, 2.2), 0.0);
+    float h = 0.74 * r * pow(base0, 0.85) * (1.0 + 0.06 * (noise(vec2(u * 3.0, seed * 17.0)) - 0.5));
+    // slope of the outline, for the distance and the normal
+    float hp = 0.74 * r * 0.85 * pow(max(base0, 1e-3), -0.15) * 2.2 * pow(max(au, 1e-3), 1.2) * sign(u) / a;
+    float sd = (abs(pk.y) - h) / sqrt(1.0 + hp * hp);
+    sd = max(sd, abs(pk.x) - a);
     cover = 1.0 - smoothstep(-px, px, sd);
     if (cover <= 0.0) return vec4(0.0);
-    float t = clamp(-sd / (0.55 * r), 0.0, 1.0);
-    z = sqrt(1.0 - (1.0 - t) * (1.0 - t));
-    vec2 g = max(e, 0.0);
-    g = length(g) > 1e-4 ? normalize(g) * sign(pk) : vec2(0.0, 1.0);
-    n = normalize(vec3(g * sqrt(max(0.0, 1.0 - z * z)), z));
-    edge = 1.0 - t;
-    // Blistered fried skin: small puffs all over, no regular pattern.
-    float blister = noise(q * vec2(5.5, 8.0) + seed * 23.0) - 0.5;
-    blister += 0.5 * (noise(q * 13.0 + seed * 7.0) - 0.5);
-    n = normalize(n + vec3(blister * 0.45, blister * 0.35, 0.0));
+    float t = clamp(pk.y / max(h, 1e-4), -1.0, 1.0);
+    z = sqrt(max(0.0, 1.0 - t * t));
+    vec3 nl = normalize(vec3(-hp * z, t, z));
+    n = vec3(ca * nl.x - sa * nl.y, sa * nl.x + ca * nl.y, nl.z);
+    edge = max(abs(t), au);
+    q = pk / r;
+    // Blistered fried skin: puffs all over, no regular pattern.
+    float blister = noise(q * vec2(4.5, 7.0) + seed * 23.0) - 0.5;
+    blister += 0.5 * (noise(q * 12.0 + seed * 7.0) - 0.5);
+    n = normalize(n + vec3(blister * 0.5, blister * 0.4, 0.0));
   } else {
     float dist = length(d);
     cover = 1.0 - smoothstep(r - px, r + px, dist);
@@ -132,7 +137,9 @@ vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
   }
   vec3 base = mix(mix(doneColor(k), kwekColor(k), kwek), kikiamColor(k), kik);
   // Kikiam fries unevenly: darker patches where the skin puffed.
-  base *= 1.0 - kik * 0.3 * smoothstep(0.55, 0.8, noise(q * vec2(3.0, 5.0) + seed * 41.0)) * smoothstep(0.6, 1.1, k);
+  // Kikiam puffs as it fries: lighter, crisp blisters on a darker skin.
+  float puff = kik * smoothstep(0.58, 0.72, 0.6 * noise(q * vec2(3.6, 5.5) + seed * 41.0) + 0.4 * noise(q * 9.0 + seed * 3.0)) * smoothstep(0.6, 1.1, k);
+  base = mix(base, base * vec3(1.35, 1.25, 1.1) + vec3(0.06, 0.03, 0.0), puff * 0.7);
   base *= 0.9 + 0.2 * noise(q * 3.0 + seed * 11.0);
   vec3 L = normalize(vec3(-0.45, 0.75, 0.55));
   float diff = max(dot(n, L), 0.0);
