@@ -6,7 +6,7 @@ import { hashSeed } from "./rng";
 import { shareText } from "./share";
 import { nextScale, startScale } from "./quality";
 import { rankFor, vendorLine } from "./rank";
-import { Game, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
+import { Game, KIKIAM_BONUS, KWEK_BONUS, OIL_TOP, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -50,6 +50,9 @@ let official = false;
 let glow = 0;
 let ripple: [number, number, number] = [0, 0, -10];
 let lastRun: RunSummary | null = null;
+let splash = -10;
+let freezeUntil = 0;
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let scale = startScale(window.devicePixelRatio);
 function resize(): void {
@@ -79,6 +82,7 @@ function start(): void {
   $("result").hidden = true;
   $("hud").hidden = false;
   updateHud();
+  sfx.sizzle(true);
   popup("Go", STICK_X, 11, "go");
 }
 
@@ -104,8 +108,12 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+// The fryer keeps sizzling only while a run is on screen.
+document.addEventListener("visibilitychange", () => sfx.sizzle(mode === "playing" && !document.hidden));
+
 $("mute").addEventListener("click", () => {
   sfx.muted = !sfx.muted;
+  sfx.sizzle(mode === "playing" && !document.hidden);
   $("mute").classList.toggle("muted", sfx.muted);
   $("mute").setAttribute("aria-pressed", String(sfx.muted));
   $("mute").setAttribute("aria-label", sfx.muted ? "Turn sound on" : "Mute sound");
@@ -121,7 +129,7 @@ function updateHud(): void {
     const pip = pips[i] as HTMLElement;
     const piece = game.stack[i];
     pip.className = piece
-      ? `${piece.k < 1 ? "raw" : piece.k < 2 ? "golden" : "burnt"}${piece.kind === "kwek" ? " kwek" : ""}`
+      ? `${piece.k < 1 ? "raw" : piece.k < 2 ? "golden" : "burnt"}${piece.kind === "fishball" ? "" : ` ${piece.kind}`}`
       : "";
   }
   $("clock").classList.toggle("low", game.remaining <= 10);
@@ -151,11 +159,26 @@ function shake(): void {
   hud.classList.add("shake");
 }
 
+// A beat of stillness on contact, so a stab lands instead of sliding past.
+function hitstop(now: number, seconds: number): void {
+  freezeUntil = Math.max(freezeUntil, now + seconds);
+}
+
+function kick(): void {
+  if (calm.matches) return;
+  canvas.classList.remove("kick");
+  void canvas.offsetWidth;
+  canvas.classList.add("kick");
+}
+
 function handle(ev: GameEvent, now: number): void {
   switch (ev.type) {
     case "skewer":
       ripple = [ev.x, ev.y, now];
       sfx.pop(ev.doneness === "golden");
+      hitstop(now, 0.04);
+      kick();
+      if ("vibrate" in navigator) navigator.vibrate(5);
       if (ev.doneness === "raw") popup(word(RAW_WORDS), ev.x + 0.9, ev.y, "bad");
       if (ev.doneness === "burnt") popup(word(BURNT_WORDS), ev.x + 0.9, ev.y, "bad");
       break;
@@ -170,7 +193,9 @@ function handle(ev: GameEvent, now: number): void {
         sfx.clean(ev.streak);
         if ("vibrate" in navigator) navigator.vibrate(12);
         popup(ev.streak >= 2 ? `Sakto ×${ev.streak}  +${ev.points}` : `Sakto  +${ev.points}`, STICK_X, 12.2, "good");
-        if (ev.bonus > 0) popup(`kwek-kwek +${ev.bonus}`, STICK_X, 11.3, "kwek");
+        if (ev.kweks > 0) popup(`kwek-kwek +${ev.kweks * KWEK_BONUS}`, STICK_X, 11.3, "kwek");
+        if (ev.kikiams > 0) popup(`kikiam +${ev.kikiams * KIKIAM_BONUS}`, STICK_X, ev.kweks > 0 ? 10.5 : 11.3, "kikiam");
+        hitstop(now, 0.06);
       } else {
         sfx.messy();
         shake();
@@ -178,6 +203,7 @@ function handle(ev: GameEvent, now: number): void {
       }
       break;
     case "end":
+      sfx.sizzle(false);
       sfx.end();
       finish();
       break;
@@ -205,7 +231,8 @@ function finish(): void {
   $("result-sticks").textContent = run.sticks.map((s) => STICK_EMOJI[s]).join("") || "Walang natuhog.";
   const pct = run.pieces ? Math.round((100 * run.golden) / run.pieces) : 0;
   const kweks = run.kweks ? ` · ${run.kweks} kwek-kwek` : "";
-  $("result-stats").textContent = `${run.sticks.length} sticks · ${pct}% golden · best streak ${run.bestStreak}${kweks}`;
+  const kikiams = run.kikiams ? ` · ${run.kikiams} kikiam` : "";
+  $("result-stats").textContent = `${run.sticks.length} sticks · ${pct}% golden · best streak ${run.bestStreak}${kweks}${kikiams}`;
   $("result-note").textContent = official ? "Same oil for everyone today. New oil at midnight, Manila time." : `Your score for today stays ${daily.score}.`;
   $("share-preview").textContent = shareText(day, daily);
   $("share").textContent = "Share";
@@ -255,19 +282,27 @@ function frame(nowMs: number): void {
       }
     }
   }
-  if (!document.hidden) {
+  if (!document.hidden && now >= freezeUntil) {
     acc += dt;
-    while (acc >= STEP) {
+    while (acc >= STEP && now >= freezeUntil) {
       acc -= STEP;
       if (mode === "result") break;
+      const above = game.tip > OIL_TOP;
       const events = game.step();
+      if (mode === "playing" && above && game.tip <= OIL_TOP) {
+        splash = now;
+        sfx.splash();
+      }
       if (mode === "playing") for (const ev of events) handle(ev, now);
       else if (game.ended) game = new Game(hashSeed(`demo:${today}:${Math.floor(now)}`));
     }
-    if (mode === "playing") updateHud();
+    if (mode === "playing") {
+      updateHud();
+      sfx.heat(game.heat);
+    }
   }
   glow = Math.max(0, glow - dt * 2.5);
-  renderer.draw(game, now, glow, ripple);
+  renderer.draw(game, now, glow, ripple, splash);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

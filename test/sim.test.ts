@@ -8,6 +8,8 @@ import {
   OIL_TOP,
   RUN_SECONDS,
   KWEK_BONUS,
+  KIKIAM_BONUS,
+  KIKIAM_ASPECT,
   STICK_CAPACITY,
   STICK_X,
   WHIFF_PENALTY,
@@ -24,6 +26,7 @@ const ball = (over: Partial<Ball>): Ball => ({
   y: laneY(2),
   laneY: laneY(2),
   r: 0.55,
+  w: 0.55,
   k: 1.5,
   dir: 1,
   speed: 0,
@@ -162,6 +165,39 @@ describe("serving", () => {
     expect(g.summary().kweks).toBe(1);
   });
 
+  it("pays a kikiam bonus on a clean stick only", () => {
+    const g = emptyGame();
+    for (let i = 0; i < STICK_CAPACITY; i++) {
+      const kikiam = i < 2;
+      g.balls = [ball({ kind: kikiam ? "kikiam" : "fishball", r: kikiam ? 0.38 : 0.55, w: kikiam ? 0.38 * KIKIAM_ASPECT : 0.55 })];
+      stabAndSettle(g);
+    }
+    for (let i = 0; i < 60; i++) g.step();
+    expect(g.score).toBe(50 + 2 * KIKIAM_BONUS);
+    expect(g.summary().kikiams).toBe(2);
+  });
+
+  it("spears a kikiam the stick would miss on a fishball at the same offset", () => {
+    const off = 0.7;
+    const g = emptyGame();
+    g.balls = [ball({ x: STICK_X + off })];
+    stabAndSettle(g);
+    expect(g.stack.length).toBe(0);
+    g.balls = [ball({ x: STICK_X + off, kind: "kikiam", r: 0.38, w: 0.38 * KIKIAM_ASPECT })];
+    stabAndSettle(g);
+    expect(g.stack.map((p) => p.kind)).toEqual(["kikiam"]);
+  });
+
+  it("serves kikiam with a shorter golden window than fishballs", () => {
+    const s = makeSchedule(hashSeed("sakto:2026-12-11"));
+    const kikiam = s.filter((sp) => sp.kind === "kikiam");
+    const fish = s.filter((sp) => sp.kind === "fishball");
+    expect(kikiam.length).toBeGreaterThan(3);
+    const early = (list: typeof s) => list.filter((sp) => sp.t > 5 && sp.t < 25);
+    const avg = (list: typeof s) => list.reduce((a, sp) => a + sp.rate, 0) / list.length;
+    expect(avg(early(kikiam))).toBeGreaterThan(avg(early(fish)) * 1.2);
+  });
+
   it("counts empty stabs", () => {
     const g = emptyGame();
     stabAndSettle(g);
@@ -200,7 +236,7 @@ describe("daily and share", () => {
   });
 
   it("writes one emoji per stick and no personal data", () => {
-    const text = shareText(12, { score: 340, sticks: ["clean", "clean", "burnt", "raw"], bestStreak: 2, golden: 14, pieces: 20, whiffs: 3, kweks: 1 });
+    const text = shareText(12, { score: 340, sticks: ["clean", "clean", "burnt", "raw"], bestStreak: 2, golden: 14, pieces: 20, whiffs: 3, kweks: 1, kikiams: 0 });
     expect(text).toBe("Sakto #12 · 340 · Weekend vendor\n🍢🍢🔥⚪\nBest streak ×2");
   });
 });

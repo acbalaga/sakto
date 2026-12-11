@@ -10,6 +10,7 @@ const run = (over: Partial<RunSummary>): RunSummary => ({
   pieces: 15,
   whiffs: 2,
   kweks: 0,
+  kikiams: 0,
   ...over,
 });
 

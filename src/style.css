@@ -77,6 +77,8 @@ html, body {
 .pips i.burnt { background: #3a1a0a; border-color: var(--bad); }
 .pips i.kwek { width: 16px; height: 18px; margin-top: -2px; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; }
 .pips i.kwek.golden { background: #f2651a; border-color: #f2651a; }
+.pips i.kikiam { width: 24px; height: 12px; margin-top: 3px; border-radius: 6px; }
+.pips i.kikiam.golden { background: #a0431c; border-color: #c25a2a; }
 
 .popups { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .pop {
@@ -94,6 +96,7 @@ html, body {
 .pop.meh { color: var(--muted); }
 .pop.go { color: var(--ink); font-size: 34px; }
 .pop.kwek { color: #ffa15c; font-size: 20px; }
+.pop.kikiam { color: #e9a07a; font-size: 20px; }
 .pop.bad, .pop.meh { font-family: var(--hand); font-size: 22px; }
 @keyframes rise {
   0% { opacity: 0; transform: translate(-50%, -30%) scale(0.85); }
@@ -152,6 +155,12 @@ h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 60px; 
   75% { transform: translateX(5px); }
 }
 .hud.shake .pips { animation: shake 0.18s ease-in-out 2; }
+@keyframes kick {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(3px); }
+  100% { transform: translateY(0); }
+}
+#scene.kick { animation: kick 0.12s ease-out; }
 .share-preview {
   margin: 14px 0 0;
   padding: 10px;
