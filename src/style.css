@@ -77,8 +77,8 @@ html, body {
 .pips i.burnt { background: #3a1a0a; border-color: var(--bad); }
 .pips i.kwek { width: 16px; height: 18px; margin-top: -2px; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; }
 .pips i.kwek.golden { background: #f2651a; border-color: #f2651a; }
-.pips i.kikiam { width: 24px; height: 12px; margin-top: 3px; border-radius: 6px; }
-.pips i.kikiam.golden { background: #a0431c; border-color: #c25a2a; }
+.pips i.kikiam { width: 24px; height: 11px; margin-top: 3px; border-radius: 5px; transform: skewX(-20deg); }
+.pips i.kikiam.golden { background: #8f3816; border-color: #b04e24; }
 
 .popups { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .pop {

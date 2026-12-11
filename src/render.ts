@@ -77,10 +77,10 @@ vec3 kwekColor(float k) {
   return mix(c, burnt, smoothstep(2.0, 2.4, k));
 }
 
-// Kikiam: bean-curd wrapper, pale tan raw, deep reddish brown when done.
+// Kikiam: pinkish grey-tan raw, deep reddish brown when done.
 vec3 kikiamColor(float k) {
-  vec3 raw = vec3(0.86, 0.66, 0.52);
-  vec3 gold = vec3(0.62, 0.25, 0.1);
+  vec3 raw = vec3(0.80, 0.63, 0.55);
+  vec3 gold = vec3(0.56, 0.22, 0.09);
   vec3 burnt = vec3(0.12, 0.05, 0.03);
   vec3 c = mix(raw, gold, smoothstep(0.7, 1.02, k));
   c = mix(c, mix(gold, burnt, 0.4), smoothstep(1.72, 2.0, k));
@@ -95,22 +95,45 @@ vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
   float kik = step(3.5, kind);
   seed = fract(seed);
   d /= mix(vec2(1.0), vec2(0.9, 1.1), kwek);
-  // Kikiam is a capsule: measure from the nearest point on its middle segment, with a slight bend.
-  float halfLen = kik * r * KIKIAM_LEN;
-  d.y -= kik * 0.12 * r * (1.0 - pow(clamp(d.x / max(halfLen, 0.001), -1.0, 1.0), 2.0));
-  d.x -= clamp(d.x, -halfLen, halfLen);
-  float dist = length(d);
-  float cover = 1.0 - smoothstep(r - px, r + px, dist);
-  if (cover <= 0.0) return vec4(0.0);
   vec2 q = d / r;
-  float z = sqrt(max(0.0, 1.0 - dot(q, q)));
-  vec3 n = normalize(vec3(q, z));
-  // Fried, bumpy skin.
-  float bump = noise(q * 7.0 + seed * 31.0) - 0.5;
-  // Kikiam wrapper: fine wrinkles running across it.
-  bump = mix(bump, (noise(vec2(q.x * 3.0 + seed * 17.0, q.y * 16.0)) - 0.5) * 1.3, kik);
-  n = normalize(n + vec3(bump * 0.35, bump * 0.25, 0.0));
+  float cover, z, edge;
+  vec3 n;
+  if (kik > 0.5) {
+    // Kikiam: a flat oblong log cut on a bias at both ends, with a lumpy outline.
+    vec2 b = vec2(1.0 + KIKIAM_LEN - 0.25, 0.74) * r;
+    vec2 pk = vec2(d.x - 0.38 * d.y, d.y);
+    // Slightly thinner toward the ends, like a hand-rolled log.
+    pk.y /= 1.0 - 0.12 * pow(clamp(abs(pk.x) / b.x, 0.0, 1.0), 2.0);
+    float rc = 0.6 * r;
+    vec2 e = abs(pk) - b + rc;
+    float sd = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - rc;
+    sd += (noise(pk / r * vec2(2.2, 3.4) + seed * 13.0) - 0.5) * 0.16 * r;
+    cover = 1.0 - smoothstep(-px, px, sd);
+    if (cover <= 0.0) return vec4(0.0);
+    float t = clamp(-sd / (0.55 * r), 0.0, 1.0);
+    z = sqrt(1.0 - (1.0 - t) * (1.0 - t));
+    vec2 g = max(e, 0.0);
+    g = length(g) > 1e-4 ? normalize(g) * sign(pk) : vec2(0.0, 1.0);
+    n = normalize(vec3(g * sqrt(max(0.0, 1.0 - z * z)), z));
+    edge = 1.0 - t;
+    // Blistered fried skin: small puffs all over, no regular pattern.
+    float blister = noise(q * vec2(5.5, 8.0) + seed * 23.0) - 0.5;
+    blister += 0.5 * (noise(q * 13.0 + seed * 7.0) - 0.5);
+    n = normalize(n + vec3(blister * 0.45, blister * 0.35, 0.0));
+  } else {
+    float dist = length(d);
+    cover = 1.0 - smoothstep(r - px, r + px, dist);
+    if (cover <= 0.0) return vec4(0.0);
+    z = sqrt(max(0.0, 1.0 - dot(q, q)));
+    n = normalize(vec3(q, z));
+    edge = length(q);
+    // Fried, bumpy skin.
+    float bump = noise(q * 7.0 + seed * 31.0) - 0.5;
+    n = normalize(n + vec3(bump * 0.35, bump * 0.25, 0.0));
+  }
   vec3 base = mix(mix(doneColor(k), kwekColor(k), kwek), kikiamColor(k), kik);
+  // Kikiam fries unevenly: darker patches where the skin puffed.
+  base *= 1.0 - kik * 0.3 * smoothstep(0.55, 0.8, noise(q * vec2(3.0, 5.0) + seed * 41.0)) * smoothstep(0.6, 1.1, k);
   base *= 0.9 + 0.2 * noise(q * 3.0 + seed * 11.0);
   vec3 L = normalize(vec3(-0.45, 0.75, 0.55));
   float diff = max(dot(n, L), 0.0);
@@ -121,7 +144,7 @@ vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
   vec3 col = base * (0.28 + 0.85 * diff) + vec3(1.0, 0.92, 0.75) * spec;
   col += vec3(1.0, 0.55, 0.15) * rim * (0.25 + 0.35 * inOil);
   // About-to-burn warning: a faint dark crust creeping in from the edge.
-  col *= 1.0 - 0.35 * smoothstep(1.6, 1.95, k) * smoothstep(0.4, 1.0, length(q));
+  col *= 1.0 - 0.35 * smoothstep(1.6, 1.95, k) * smoothstep(0.4, 1.0, edge);
   return vec4(col, cover);
 }
 
