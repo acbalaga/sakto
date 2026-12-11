@@ -37,6 +37,11 @@ const LANE_Y0 = OIL_BOTTOM + 1.0;
 const LANE_DY = 1.15;
 
 export type Doneness = "raw" | "golden" | "burnt";
+/** A kwek-kwek (battered quail egg) now and then: same cooking, a bonus on a clean stick. */
+export type Kind = "fishball" | "kwek";
+export const KWEK_BONUS = 40;
+const KWEK_CHANCE = 0.11;
+const KWEK_FROM = 4;
 export type StickResult = "clean" | "raw" | "burnt";
 
 export function doneness(k: number): Doneness {
@@ -51,6 +56,7 @@ export function laneY(lane: number): number {
 
 export interface Spawn {
   t: number;
+  kind: Kind;
   lane: number;
   dir: 1 | -1;
   speed: number;
@@ -88,7 +94,8 @@ export function makeSchedule(seed: number): Spawn[] {
       continue;
     }
     const dir = laneDir[lane] ?? 1;
-    const r = range(rng, 0.5, 0.6);
+    const kind: Kind = t >= KWEK_FROM && rng() < KWEK_CHANCE ? "kwek" : "fishball";
+    const r = kind === "kwek" ? range(rng, 0.6, 0.66) : range(rng, 0.5, 0.6);
     // Seconds a ball stays golden: generous early, tight once the oil boils.
     const goldenSeconds = lerp(1.7, 0.8, heat);
     const rate = 1 / goldenSeconds;
@@ -97,7 +104,7 @@ export function makeSchedule(seed: number): Spawn[] {
       roll < 0.56 ? range(rng, 1.12, 1.88) : roll < 0.79 ? range(rng, 0.15, 0.75) : range(rng, 2.15, 2.85);
     const startX = dir === 1 ? -r : WORLD_W + r;
     const toCentre = ((STICK_X - startX) * dir) / speed;
-    out.push({ t, lane, dir, speed, r, k0: kAtCentre - rate * toCentre, rate, phase: rng() * Math.PI * 2 });
+    out.push({ t, kind, lane, dir, speed, r, k0: kAtCentre - rate * toCentre, rate, phase: rng() * Math.PI * 2 });
     laneLast[lane] = t;
     t += lerp(0.95, 0.48, heat) * range(rng, 0.75, 1.25);
   }
@@ -106,6 +113,7 @@ export function makeSchedule(seed: number): Spawn[] {
 
 export interface Ball {
   id: number;
+  kind: Kind;
   x: number;
   y: number;
   r: number;
@@ -118,6 +126,7 @@ export interface Ball {
 }
 
 export interface Piece {
+  kind: Kind;
   k: number;
   r: number;
 }
@@ -125,9 +134,9 @@ export interface Piece {
 export type StickPhase = "idle" | "down" | "hold" | "up" | "serveOut" | "serveIn";
 
 export type GameEvent =
-  | { type: "skewer"; time: number; doneness: Doneness; x: number; y: number }
+  | { type: "skewer"; time: number; doneness: Doneness; kind: Kind; x: number; y: number }
   | { type: "whiff"; time: number }
-  | { type: "serve"; time: number; result: StickResult; points: number; streak: number }
+  | { type: "serve"; time: number; result: StickResult; points: number; bonus: number; streak: number }
   | { type: "end"; time: number; score: number };
 
 export interface RunSummary {
@@ -136,6 +145,8 @@ export interface RunSummary {
   bestStreak: number;
   golden: number;
   pieces: number;
+  whiffs: number;
+  kweks: number;
 }
 
 export class Game {
@@ -154,6 +165,8 @@ export class Game {
   tip = REST_TIP;
   goldenCount = 0;
   pieceCount = 0;
+  whiffCount = 0;
+  kwekCount = 0;
   events: GameEvent[] = [];
 
   private next = 0;
@@ -199,6 +212,8 @@ export class Game {
       bestStreak: this.bestStreak,
       golden: this.goldenCount,
       pieces: this.pieceCount,
+      whiffs: this.whiffCount,
+      kweks: this.kwekCount,
     };
   }
 
@@ -213,6 +228,7 @@ export class Game {
       if (x < -s.r - 0.5 || x > WORLD_W + s.r + 0.5) continue;
       this.balls.push({
         id: this.nextId++,
+        kind: s.kind,
         x,
         y: laneY(s.lane),
         r: s.r,
@@ -267,6 +283,7 @@ export class Game {
           this.tip = REST_TIP;
           if (this.hitThisStab === 0) {
             this.penalty += WHIFF_PENALTY;
+            this.whiffCount++;
             this.events.push({ type: "whiff", time: this.time });
           }
           if (this.stack.length >= STICK_CAPACITY) {
@@ -311,13 +328,13 @@ export class Game {
       .sort((a, b) => b.y - a.y);
     for (const b of hits) {
       if (this.stack.length >= STICK_CAPACITY) break;
-      this.stack.push({ k: b.k, r: b.r });
+      this.stack.push({ kind: b.kind, k: b.k, r: b.r });
       this.balls = this.balls.filter((o) => o.id !== b.id);
       this.hitThisStab++;
       this.pieceCount++;
       const d = doneness(b.k);
       if (d === "golden") this.goldenCount++;
-      this.events.push({ type: "skewer", time: this.time, doneness: d, x: b.x, y: b.y });
+      this.events.push({ type: "skewer", time: this.time, doneness: d, kind: b.kind, x: b.x, y: b.y });
     }
   }
 
@@ -335,9 +352,14 @@ export class Game {
       result = kinds.includes("burnt") ? "burnt" : "raw";
       points = 10 * kinds.filter((d) => d === "golden").length;
     }
+    // Kwek-kweks pay a bonus, but only on a clean stick, so mashing doesn't farm them.
+    const goldenKweks = result === "clean" ? this.stack.filter((p) => p.kind === "kwek").length : 0;
+    const bonus = KWEK_BONUS * goldenKweks;
+    this.kwekCount += goldenKweks;
+    points += bonus;
     this.score += points;
     this.sticks.push(result);
-    this.events.push({ type: "serve", time: this.time, result, points, streak: this.streak });
+    this.events.push({ type: "serve", time: this.time, result, points, bonus, streak: this.streak });
   }
 
   private finish(): void {

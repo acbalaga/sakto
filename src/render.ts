@@ -28,6 +28,7 @@ uniform vec4 uBalls[${MAX_BALLS}];
 uniform float uBallSeed[${MAX_BALLS}];
 uniform int uBallCount;
 uniform vec4 uStack[${MAX_STACK}];
+uniform float uStackSeed[${MAX_STACK}];
 uniform int uStackCount;
 
 const float W = ${WORLD_W.toFixed(1)};
@@ -60,8 +61,21 @@ vec3 doneColor(float k) {
   return mix(c, burnt, smoothstep(2.0, 2.4, k));
 }
 
-// A lit fishball. d is the offset from its centre, returns colour and coverage.
+// Kwek-kwek: quail egg in bright orange batter.
+vec3 kwekColor(float k) {
+  vec3 raw = vec3(0.99, 0.66, 0.36);
+  vec3 gold = vec3(0.96, 0.38, 0.07);
+  vec3 burnt = vec3(0.2, 0.07, 0.03);
+  vec3 c = mix(raw, gold, smoothstep(0.7, 1.02, k));
+  c = mix(c, mix(gold, burnt, 0.35), smoothstep(1.72, 2.0, k));
+  return mix(c, burnt, smoothstep(2.0, 2.4, k));
+}
+
+// A lit fishball (or kwek-kwek, flagged by seed >= 2). d is the offset from its centre, returns colour and coverage.
 vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
+  float kwek = step(1.5, seed);
+  seed = fract(seed);
+  d /= mix(vec2(1.0), vec2(0.9, 1.1), kwek);
   float dist = length(d);
   float cover = 1.0 - smoothstep(r - px, r + px, dist);
   if (cover <= 0.0) return vec4(0.0);
@@ -71,7 +85,7 @@ vec4 fishball(vec2 d, float r, float k, float seed, float px, float inOil) {
   // Fried, bumpy skin.
   float bump = noise(q * 7.0 + seed * 31.0) - 0.5;
   n = normalize(n + vec3(bump * 0.35, bump * 0.25, 0.0));
-  vec3 base = doneColor(k) * (0.9 + 0.2 * noise(q * 3.0 + seed * 11.0));
+  vec3 base = mix(doneColor(k), kwekColor(k), kwek) * (0.9 + 0.2 * noise(q * 3.0 + seed * 11.0));
   vec3 L = normalize(vec3(-0.45, 0.75, 0.55));
   float diff = max(dot(n, L), 0.0);
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
@@ -176,7 +190,7 @@ void main() {
   for (int i = 0; i < ${MAX_STACK}; i++) {
     if (i >= uStackCount) break;
     vec4 b = uStack[i];
-    vec4 fb = fishball(p - b.xy, b.z, b.w, float(i) * 1.7 + 0.3, px, b.y < sy ? 1.0 : 0.0);
+    vec4 fb = fishball(p - b.xy, b.z, b.w, uStackSeed[i], px, b.y < sy ? 1.0 : 0.0);
     if (fb.a > 0.0) {
       vec3 c = fb.rgb + vec3(1.0, 0.8, 0.4) * uGlow * 0.35 * fb.a;
       col = mix(col, c, fb.a);
@@ -215,6 +229,7 @@ export class Renderer {
   private balls = new Float32Array(MAX_BALLS * 4);
   private seeds = new Float32Array(MAX_BALLS);
   private stack = new Float32Array(MAX_STACK * 4);
+  private stackSeeds = new Float32Array(MAX_STACK);
   lay: Layout = { scale: 1, originX: 0, originY: 0, width: 1, height: 1 };
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -230,7 +245,7 @@ export class Renderer {
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     for (const name of [
       "uOrigin", "uScale", "uTime", "uHeat", "uTip", "uGlow", "uRipple",
-      "uBalls", "uBallSeed", "uBallCount", "uStack", "uStackCount",
+      "uBalls", "uBallSeed", "uBallCount", "uStack", "uStackSeed", "uStackCount",
     ]) {
       this.u[name] = gl.getUniformLocation(this.prog, name);
     }
@@ -273,7 +288,7 @@ export class Renderer {
     for (let i = 0; i < n; i++) {
       const b = game.balls[i]!;
       this.balls.set([b.x, b.y, b.r, b.k], i * 4);
-      this.seeds[i] = (b.id * 0.6180339) % 1;
+      this.seeds[i] = ((b.id * 0.6180339) % 1) + (b.kind === "kwek" ? 2 : 0);
     }
     const m = Math.min(MAX_STACK, game.stack.length);
     for (let i = 0; i < m; i++) {
@@ -281,6 +296,7 @@ export class Renderer {
       // Last speared sits lowest, just above the tip.
       const y = game.tip + 0.55 + (m - 1 - i) * PIECE_GAP;
       this.stack.set([STICK_X, y, piece.r, piece.k], i * 4);
+      this.stackSeeds[i] = ((i * 1.7 + 0.3) % 1) + (piece.kind === "kwek" ? 2 : 0);
     }
     gl.uniform2f(this.u.uOrigin!, this.lay.originX, this.lay.originY);
     gl.uniform1f(this.u.uScale!, this.lay.scale);
@@ -293,6 +309,7 @@ export class Renderer {
     gl.uniform1fv(this.u.uBallSeed!, this.seeds);
     gl.uniform1i(this.u.uBallCount!, n);
     gl.uniform4fv(this.u.uStack!, this.stack);
+    gl.uniform1fv(this.u.uStackSeed!, this.stackSeeds);
     gl.uniform1i(this.u.uStackCount!, m);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

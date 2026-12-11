@@ -7,6 +7,7 @@ import {
   OIL_BOTTOM,
   OIL_TOP,
   RUN_SECONDS,
+  KWEK_BONUS,
   STICK_CAPACITY,
   STICK_X,
   WHIFF_PENALTY,
@@ -18,6 +19,7 @@ import {
 
 const ball = (over: Partial<Ball>): Ball => ({
   id: Math.floor(Math.random() * 1e9),
+  kind: "fishball",
   x: STICK_X,
   y: laneY(2),
   laneY: laneY(2),
@@ -143,6 +145,29 @@ describe("serving", () => {
     expect(g.streak).toBe(0);
     expect(g.score).toBe(50 + 40);
   });
+
+  it("pays a kwek-kwek bonus on a clean stick only", () => {
+    const g = emptyGame();
+    const stick = (burntFirst: boolean) => {
+      for (let i = 0; i < STICK_CAPACITY; i++) {
+        g.balls = [ball({ k: burntFirst && i === 1 ? 2.4 : 1.5, kind: i === 0 ? "kwek" : "fishball" })];
+        stabAndSettle(g);
+      }
+      for (let i = 0; i < 60; i++) g.step();
+    };
+    stick(false);
+    expect(g.score).toBe(50 + KWEK_BONUS);
+    stick(true);
+    expect(g.score).toBe(50 + KWEK_BONUS + 40); // messy stick: 10 per golden piece, no bonus
+    expect(g.summary().kweks).toBe(1);
+  });
+
+  it("counts empty stabs", () => {
+    const g = emptyGame();
+    stabAndSettle(g);
+    stabAndSettle(g);
+    expect(g.summary().whiffs).toBe(2);
+  });
 });
 
 describe("whole runs", () => {
@@ -175,7 +200,7 @@ describe("daily and share", () => {
   });
 
   it("writes one emoji per stick and no personal data", () => {
-    const text = shareText(12, { score: 340, sticks: ["clean", "clean", "burnt", "raw"], bestStreak: 2, golden: 14, pieces: 20 });
-    expect(text).toBe("Sakto #12 · 340\n🍢🍢🔥⚪\nBest streak ×2");
+    const text = shareText(12, { score: 340, sticks: ["clean", "clean", "burnt", "raw"], bestStreak: 2, golden: 14, pieces: 20, whiffs: 3, kweks: 1 });
+    expect(text).toBe("Sakto #12 · 340 · Weekend vendor\n🍢🍢🔥⚪\nBest streak ×2");
   });
 });

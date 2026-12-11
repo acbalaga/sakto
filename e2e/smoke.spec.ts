@@ -32,5 +32,7 @@ test("plays a run at phone width and shows a share line", async ({ page }) => {
   await expect(page.locator("#result")).toBeVisible({ timeout: 1_000 });
   await page.screenshot({ path: "test-results/result.png" });
   await expect(page.locator("#share-preview")).toContainText("Sakto #");
+  await expect(page.locator("#result-rank")).not.toBeEmpty();
+  await expect(page.locator("#result-vendor")).not.toBeEmpty();
   expect(errors).toEqual([]);
 });

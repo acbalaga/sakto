@@ -5,6 +5,7 @@ import { Renderer } from "./render";
 import { hashSeed } from "./rng";
 import { shareText } from "./share";
 import { nextScale, startScale } from "./quality";
+import { rankFor, vendorLine } from "./rank";
 import { Game, STEP, STICK_CAPACITY, STICK_X, type GameEvent, type RunSummary } from "./sim";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -118,7 +119,9 @@ function updateHud(): void {
   for (let i = 0; i < STICK_CAPACITY; i++) {
     const pip = pips[i] as HTMLElement;
     const piece = game.stack[i];
-    pip.className = piece ? (piece.k < 1 ? "raw" : piece.k < 2 ? "golden" : "burnt") : "";
+    pip.className = piece
+      ? `${piece.k < 1 ? "raw" : piece.k < 2 ? "golden" : "burnt"}${piece.kind === "kwek" ? " kwek" : ""}`
+      : "";
   }
   $("clock").classList.toggle("low", game.remaining <= 10);
 }
@@ -134,16 +137,30 @@ function popup(text: string, x: number, y: number, kind: string): void {
   window.setTimeout(() => el.remove(), 900);
 }
 
+// A few words per mistake, so the tenth burnt one doesn't read like the first.
+const RAW_WORDS = ["Hilaw", "Frozen pa", "Not yet"];
+const BURNT_WORDS = ["Sunog", "Uling", "Too crispy"];
+let wordTurn = 0;
+const word = (list: string[]): string => list[wordTurn++ % list.length]!;
+
+function shake(): void {
+  const hud = $("hud");
+  hud.classList.remove("shake");
+  void hud.offsetWidth; // restart the animation
+  hud.classList.add("shake");
+}
+
 function handle(ev: GameEvent, now: number): void {
   switch (ev.type) {
     case "skewer":
       ripple = [ev.x, ev.y, now];
       sfx.pop(ev.doneness === "golden");
-      if (ev.doneness === "raw") popup("Hilaw", ev.x + 0.9, ev.y, "bad");
-      if (ev.doneness === "burnt") popup("Sunog", ev.x + 0.9, ev.y, "bad");
+      if (ev.doneness === "raw") popup(word(RAW_WORDS), ev.x + 0.9, ev.y, "bad");
+      if (ev.doneness === "burnt") popup(word(BURNT_WORDS), ev.x + 0.9, ev.y, "bad");
       break;
     case "whiff":
       sfx.whiff();
+      if ("vibrate" in navigator) navigator.vibrate(6);
       popup("−1s", STICK_X + 1.1, 9.6, "bad");
       break;
     case "serve":
@@ -152,8 +169,10 @@ function handle(ev: GameEvent, now: number): void {
         sfx.clean(ev.streak);
         if ("vibrate" in navigator) navigator.vibrate(12);
         popup(ev.streak >= 2 ? `Sakto ×${ev.streak}  +${ev.points}` : `Sakto  +${ev.points}`, STICK_X, 12.2, "good");
+        if (ev.bonus > 0) popup(`kwek-kwek +${ev.bonus}`, STICK_X, 11.3, "kwek");
       } else {
         sfx.messy();
+        shake();
         popup(`+${ev.points}`, STICK_X, 12.2, "meh");
       }
       break;
@@ -177,9 +196,12 @@ function finish(): void {
   $("result").hidden = false;
   $("result-title").textContent = official ? `Today's oil #${day}` : "Practice run";
   $("result-score").textContent = String(run.score);
+  $("result-rank").textContent = rankFor(run.score);
+  $("result-vendor").textContent = vendorLine(run);
   $("result-sticks").textContent = run.sticks.map((s) => STICK_EMOJI[s]).join("") || "Walang natuhog.";
   const pct = run.pieces ? Math.round((100 * run.golden) / run.pieces) : 0;
-  $("result-stats").textContent = `${run.sticks.length} sticks · ${pct}% golden · best streak ${run.bestStreak}`;
+  const kweks = run.kweks ? ` · ${run.kweks} kwek-kwek` : "";
+  $("result-stats").textContent = `${run.sticks.length} sticks · ${pct}% golden · best streak ${run.bestStreak}${kweks}`;
   $("result-note").textContent = official ? "Same oil for everyone today. New oil at midnight, Manila time." : `Your score for today stays ${daily.score}.`;
   $("share-preview").textContent = shareText(day, daily);
   $("share").textContent = "Share";
