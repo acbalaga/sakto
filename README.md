@@ -106,9 +106,9 @@ Keep the version in the deploy command. Without it, every deploy runs whatever W
 - `public/_headers` sets a strict Content Security Policy (own origin only), HSTS, and no framing, camera, microphone or location.
 - Scores are counted in the browser, so they can be faked. That is fine for a group chat, and it is why there is no leaderboard.
 
-## Fonts
+## License
 
-Both are under the SIL Open Font License 1.1 and cut down to Latin characters. The license files sit next to them in `public/fonts/` and must stay there.
+The code is under the [MIT License](LICENSE). The two fonts are not. Both are under the SIL Open Font License 1.1 and cut down to Latin characters. The license files sit next to them in `public/fonts/` and must stay there.
 
 - Bagel Fat One (headings, numbers, buttons): Copyright 2022 The Bagel Fat Project Authors.
 - Patrick Hand (the manong's lines and small notes): Copyright 2010-2012 Patrick Wagesreiter.
