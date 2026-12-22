@@ -1,23 +1,47 @@
-# Sakto
+<p align="center">
+  <a href="https://sakto.acbalaga.dev"><img src="public/og.png" alt="Sakto. Spear five golden fishballs per stick before the oil gets too hot. A daily one-thumb game." width="720"></a>
+</p>
 
-A one-thumb street-food game. Fishballs drift through a pan of hot oil and cook as they go: raw, then golden, then burnt. Tap to stab the stick straight down and spear five golden ones per stick. Sixty seconds, one oil per day, and a share line for the group chat.
+<p align="center">
+  <b><a href="https://sakto.acbalaga.dev">Play it at sakto.acbalaga.dev</a></b><br>
+  Best on a phone, one thumb. No install, no account.
+</p>
 
-- **Live (once deployed):** https://sakto.acbalaga.dev
-- Part of [acbalaga.dev](https://acbalaga.dev), fun builds made with AI.
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/play-still.webp">
+    <img src="docs/media/play.webp" alt="Sakto being played: a bamboo stick stabs down through hot oil, picks up golden fishballs and kikiam, and serves a full stick for points" width="300">
+  </picture>
+</p>
+
+<p align="center"><a href="docs/media/full-run.mp4">Watch a full 60-second run (MP4, no sound)</a></p>
+
+Sakto is Filipino for "just right". It is a street-food game: fishballs drift through a pan of hot oil and cook as they go. Tap to stab the stick straight down and spear five golden ones. Sixty seconds, one oil per day, and a share line for the group chat.
 
 ## How it plays
 
-- Tap anywhere (or Space) to stab. The stick spears every ball in its column, shallowest first, up to five.
-- Five on the stick is served. All five golden pays 50 × your streak, and the streak grows. Any raw or burnt piece pays 10 per golden piece and resets the streak.
-- A stab that hits nothing costs a second.
-- Now and then a kwek-kwek (battered quail egg) drops in. Each golden one on a clean stick pays 40 extra.
-- Kikiam (long bean-curd rolls) show up after the first couple of seconds. They are wide, so easy to hit, but they cook about a third faster. Each golden one on a clean stick pays 25 extra.
-- The oil heats up over the run: balls move faster and stay golden for less time.
-- The result gives you a vendor rank (Stick holder up to Barangay legend) and a line from the manong.
-- The cart is lit by a string of bulbs. From September 1 to January 6 (the ber months through Three Kings) they turn red, green and gold; the rest of the year they are plain warm white.
-- Everyone in the Philippines plays the same oil each day (Manila calendar day). The first run of the day is your score; later runs are just for fun and leave that score alone.
+<img src="docs/media/doneness.webp" alt="Three rows of pieces in the oil: fishball, kwek-kwek and kikiam. Each is shown raw on the left, golden in the middle and burnt on the right." width="420">
 
-Share line example:
+Left to right: raw, golden, burnt. Top to bottom: fishball, kwek-kwek, kikiam. You want the middle column.
+
+- **Tap anywhere** (or press Space) to stab. The stick spears every piece in its column, shallowest first, up to five.
+- **Five on the stick is served.** All golden pays 50 × your streak, and the streak grows. Any raw or burnt piece drops it to 10 per golden piece and resets the streak.
+- **A stab that hits nothing** costs a second.
+- **The oil heats up.** Pieces move faster and stay golden for less time.
+
+| Piece | What it is | On a clean stick |
+|---|---|---|
+| Fishball | The regular order | Part of the 50 × streak |
+| Kwek-kwek | Quail egg in orange batter, now and then | +40 each |
+| Kikiam | Bean-curd roll. Wide, so easy to hit, but cooks about a third faster | +25 each |
+
+Everyone plays the same oil each day (Manila calendar day). Your first run is the one that counts. Later runs are just for fun.
+
+| Menu | Mid-run | Result |
+|---|---|---|
+| <img src="docs/media/menu.webp" alt="Menu with the rules in four lines and a Start button" width="230"> | <img src="docs/media/play-still.webp" alt="A full stick of golden pieces being served" width="230"> | <img src="docs/media/result.webp" alt="Result card: 2890 points, Barangay legend, and a line from the manong" width="230"> |
+
+The result gives you a vendor rank, from Stick holder up to Barangay legend, and a line from the manong. The share text looks like this:
 
 ```
 Sakto #12 · 340 · Weekend vendor
@@ -27,60 +51,68 @@ Best streak ×3
 
 🍢 clean stick, 🔥 had a burnt piece, ⚪ had a raw piece.
 
+The bulbs on the cart turn red, green and gold from September 1 to January 6, because that is how long Christmas is here. The rest of the year they are plain warm white.
+
+## How it is built
+
+TypeScript and WebGL2, with no runtime dependencies. The oil, steam, bulbs and every fishball are drawn by one fragment shader in one draw call.
+
+```mermaid
+flowchart LR
+  day["Manila date"] --> seed["Seed<br>daily.ts, rng.ts"]
+  seed --> sim["Game rules, 60 steps a second<br>sim.ts"]
+  tap["Tap"] --> sim
+  sim --> pack["One frame of numbers<br>frame.ts"]
+  pack --> gl["Shader, off the main thread<br>render.worker.ts"]
+  sim --> ui["Score, popups, sound<br>main.ts, audio.ts"]
+```
+
+- **Same seed and same taps give the same run.** All rules live in `src/sim.ts`, with no DOM, so they are tested without a browser.
+- **Drawing never holds up a tap.** The scene draws in a worker where the browser allows it, and drops resolution on slow phones.
+- **Sounds are synthesized** in `src/audio.ts`. There are no audio files.
+- **There is a size budget** of 500 KB in total and 60 KB of gzipped JavaScript. CI fails if the build goes over.
+- **There is a release gate.** [GATE.md](GATE.md) lists each check with its evidence.
+
 ## Develop
 
 Node 22.12 or later.
 
-```
+```bash
 npm ci
-npm run dev        # Vite dev server on your network, open it on your phone
-npm test           # game logic: schedule, stabbing, scoring, daily seed, share line
+npm run dev        # dev server, also reachable from your phone on the same Wi-Fi
+npm test           # game rules, daily seed, ranks, share line
 npm run typecheck
 npm run build      # static site in dist/
-npm run budget     # size budget
-npm run e2e        # one full run in a phone-sized Chromium
+npm run budget     # size budget, after a build
+npm run e2e        # one full run in a phone-sized Chromium, after a build
 ```
 
-## Deploy on Cloudflare (Workers Builds)
+The pictures and clips here come from the real game, played by a small bot (which is why it scores 2890). `node scripts/readme-media.mjs` records them again. It needs ffmpeg.
 
-The game is a static site served by a Worker with static assets. There is no server code, no database and no secrets.
+## Deploy your own
 
-1. In the Cloudflare dashboard, go to **Workers & Pages**, then **Create**, then **Import a repository**.
-2. Pick GitHub, authorize the Cloudflare app for `acbalaga/fishball` if asked, and select the repo.
-3. Build settings:
-   - Build command: `npm run build`
-   - Deploy command: `npx wrangler deploy`
-   - Root directory: `/`
-   - Production branch: `main`
-4. Save and deploy. The Worker name comes from `wrangler.jsonc` (`sakto`).
-5. The first deploy attaches `sakto.acbalaga.dev` as a custom domain (it is in `wrangler.jsonc` under `routes`). `acbalaga.dev` has to be a zone in the same Cloudflare account. To test on the `*.workers.dev` address first, delete the `routes` entry before the first deploy and add it back later.
-6. With `preview_urls` on, every branch pushed after that gets its own preview address, shown on the pull request's Cloudflare check.
+The build is a static site. `wrangler.jsonc` serves it from Cloudflare as a Worker with static assets and no server code.
 
-Response headers (CSP and caching) live in `public/_headers`.
+1. In `wrangler.jsonc`, change `name`, and delete `routes` or point it at a domain in your own Cloudflare account.
+2. Replace `sakto.acbalaga.dev` in `index.html` so link previews show your address.
+3. In the Cloudflare dashboard, import the repository under **Workers & Pages** with build command `npm run build` and deploy command `npx wrangler@4.176.2 deploy`. Wrangler needs Node 22.19 or later.
 
-## Before it goes public
+Keep the version in the deploy command. Without it, every deploy runs whatever Wrangler was published last, with access to your Cloudflare account.
 
-Checked on 2026-12-11 (security, design and copy review):
+## Privacy and security
 
-- No server code, secrets, cookies, analytics or third-party requests. `npm audit` finds 0 known flaws. No source maps ship.
-- Headers in `public/_headers`: strict CSP, HSTS, no framing, no sniffing, no camera, mic or location.
-- Unknown paths return 404, not the game.
-- Share card image at `/og.png` (1200 x 630) for link previews.
-- Respects reduced-motion settings; pinch-zoom is no longer blocked by the page.
+- No accounts, cookies, analytics or third-party requests.
+- Today's score stays in your own browser (localStorage). The share text holds the day number, score, rank, stick emojis, best streak and the game's address.
+- `public/_headers` sets a strict Content Security Policy (own origin only), HSTS, and no framing, camera, microphone or location.
+- Scores are counted in the browser, so they can be faked. That is fine for a group chat, and it is why there is no leaderboard.
 
-Left for you after deploy:
+## License
 
-- Open https://sakto.acbalaga.dev on your phone and play one full run.
-- Paste the link in a chat to check the preview card shows.
-- Check the response headers once (for example with securityheaders.com).
-
-## Fonts
-
-Both are under the SIL Open Font License 1.1, which allows use, bundling and changes, free of charge. The license files ship next to them in `public/fonts/`. They were cut down to Latin characters to keep them small; under the OFL a cut copy is a modified version, so it must stay under the OFL and the license files must stay with it.
+The code is under the [MIT License](LICENSE). The two fonts are not. Both are under the SIL Open Font License 1.1 and cut down to Latin characters. The license files sit next to them in `public/fonts/` and must stay there.
 
 - Bagel Fat One (headings, numbers, buttons): Copyright 2022 The Bagel Fat Project Authors.
-- Patrick Hand (the vendor's lines and small notes): Copyright 2010-2012 Patrick Wagesreiter.
+- Patrick Hand (the manong's lines and small notes): Copyright 2010-2012 Patrick Wagesreiter.
 
-## Privacy
+---
 
-No accounts, no cookies, no analytics, no network calls after load. Today's score is kept only in the player's own browser (localStorage). The share line holds the day number, score and stick emojis, nothing else.
+Part of [acbalaga.dev](https://acbalaga.dev), fun builds made with AI.
