@@ -13,6 +13,7 @@ A one-thumb portrait browser game for sakto.acbalaga.dev. Static site, deployed 
 - `GATE.md`: Fred's release gate, one line per check with its evidence. Update it after each gate run that changes a result.
 - `src/main.ts`: input, loop, HUD, menus. `src/audio.ts`: synthesized sounds.
 - `scripts/icon.py`: draws the home-screen icons in `public/` (numpy and Pillow, run by hand).
+- `scripts/readme-media.mjs`: plays the game with a bot and records the README clips in `docs/media/` (ffmpeg, run by hand). Re-run it when the look changes.
 - `test/`: Vitest for the simulation. `e2e/`: Playwright full run at phone size.
 
 ## Rules
